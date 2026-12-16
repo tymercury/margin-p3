@@ -1,0 +1,179 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import mongoose from 'mongoose';
+import { Reference, createApp } from '../app.js';
+import { authConfig } from '../auth.js';
+
+// Exercise the installed SDK, replacing only the remote provider and database.
+const issuer = 'https://margin-test.invalid/';
+const client = 'margin-test';
+const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+async function fixture(t, configured = true, collection = null) {
+  let nonce;
+  const config = configured ? authConfig({
+    AUTH0_BASE_URL: 'http://127.0.0.1:5051', AUTH0_DOMAIN: new URL(issuer).host,
+    AUTH0_CLIENT_ID: client, AUTH0_CLIENT_SECRET: 'test-only', AUTH0_SECRET: randomBytes(32).toString('hex'),
+  }) : null;
+  if (config) config.customFetch = async (url, options) => {
+    const path = new URL(url).pathname;
+    if (path === '/.well-known/openid-configuration') return Response.json({
+      issuer, authorization_endpoint: issuer + 'authorize', token_endpoint: issuer + 'oauth/token',
+      jwks_uri: issuer + 'keys', id_token_signing_alg_values_supported: ['RS256'],
+      response_types_supported: ['code'], subject_types_supported: ['public'],
+    });
+    if (path === '/keys') return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'demo', alg: 'RS256' }] });
+    assert.equal(path, '/oauth/token');
+    const code = new URLSearchParams(options.body).get('code');
+    const iat = Math.floor(Date.now() / 1000);
+    const claims = { iss: issuer, sub: 'test|' + code, aud: client, iat, exp: iat + 600,
+      nickname: code, email: code + '@example.com', nonce };
+    const content = encode({ alg: 'RS256', kid: 'demo' }) + '.' + encode(claims);
+    const id_token = content + '.' + sign('sha256', Buffer.from(content), privateKey).toString('base64url');
+    return Response.json({ id_token, access_token: 'test-only', token_type: 'Bearer', expires_in: 600 });
+  };
+  const calls = [];
+  const model = {
+    find(query) { calls.push(query); return { sort: () => ({ lean: () => [] }) }; },
+    create(record) { calls.push(record); return record; },
+    findOneAndUpdate(query) { calls.push(query); return null; },
+    updateOne(query) { calls.push(query); },
+  };
+  const server = createApp({ config, database: async () => {}, model: collection || model }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const cookies = new Map();
+  let key;
+  async function request(path, method = 'GET', body, override = {}) {
+    const headers = { origin: config?.baseURL || origin, cookie: [...cookies].map(([k,v]) => k+'='+v).join('; ') };
+    if (key) headers['X-Margin-Library'] = key;
+    Object.assign(headers, override);
+    if (body) headers['content-type'] = 'application/json';
+    const r = await fetch(origin + '/api/' + path, { method, headers, redirect:'manual', body: JSON.stringify(body) });
+    for (const cookie of r.headers.getSetCookie()) {
+      const [k,v] = cookie.split(';')[0].split('=');
+      if (v) cookies.set(k,v); else cookies.delete(k);
+    }
+    return r;
+  }
+  async function authorize(route, name) {
+    const r = await request('auth/' + route);
+    assert.equal(r.status, 302);
+    const url = new URL(r.headers.get('location'));
+    assert.equal(url.origin + url.pathname, issuer + 'authorize');
+    const p = url.searchParams;
+    assert.equal(p.get('screen_hint'), route === 'signup' ? 'signup' : null);
+    assert.equal(p.get('redirect_uri'), config.baseURL + '/api/auth/callback');
+    assert.equal(p.get('response_type'), 'code');
+    nonce = p.get('nonce') || undefined;
+    const cb = await request('auth/callback?' + new URLSearchParams({ code: name, state: p.get('state') }));
+    assert.equal(cb.status, 302);
+    assert.ok(cb.headers.getSetCookie().some(c => c.startsWith('marginP3=') && c.includes('HttpOnly')));
+    const session = await request('auth/session');
+    assert.equal(session.headers.get('cache-control'), 'no-store');
+    const { libraryKey, ...account } = await session.json();
+    assert.ok(libraryKey);
+    key = libraryKey;
+    assert.deepEqual(account, { configured:true, user:{ name, email:name+'@example.com' } });
+  }
+  return {request, authorize, calls};
+}
+test('Unconfigured preview never opens the private library', async t => {
+  const { request } = await fixture(t,false);
+  assert.deepEqual(await (await request('auth/session')).json(), {configured:false, user:null});
+  assert.equal((await request('auth/login')).status,503);
+  assert.equal((await request('references')).status,401);
+});
+test('Guests cannot read or change references', async t => {
+  const { request, calls } = await fixture(t);
+  for (const method of ['GET','POST','PUT','DELETE']) assert.equal((await request('references',method)).status,401);
+  assert.equal(calls.length,0);
+});
+test('Signup requests the signup screen and a callback opens a session', async t => {
+  const {authorize} = await fixture(t);
+  await authorize('signup','alex');
+});
+test('Login, sign out through Auth0, and return to guest access', async t => {
+  const {authorize,request} = await fixture(t);
+  await authorize('login','cam');
+  const logout = await request('auth/logout','POST');
+  assert.equal(logout.status,302);
+  const url = new URL(logout.headers.get('location'));
+  assert.equal(url.origin + url.pathname, issuer+'v2/logout');
+  assert.equal(url.searchParams.get('returnTo'),'http://127.0.0.1:5051/');
+  assert.equal((await (await request('auth/session')).json()).user,null);
+  assert.equal((await request('references')).status,401);
+});
+test('An incomplete callback returns to a readable error without signing in', async t => {
+  const { request } = await fixture(t);
+  const r = await request('auth/callback?error=access_denied');
+  assert.equal(r.headers.get('location'),'/?authError=login');
+  assert.equal((await (await request('auth/session')).json()).user,null);
+});
+test('The session supplies ownership for reads, saves, edits, removal and undo', async t => {
+  const {authorize,request,calls} = await fixture(t);
+  await authorize('login','sam');
+  const ref = 'references/1234567890abcdef12345678';
+  const data = { title:'Test', url:'https://example.com', category:'Typography', note:'A note', ownerId:'other', __v:0 };
+  await request('references');
+  await request('references','POST',data);
+  await request(ref,'PUT',data);
+  await request(ref,'DELETE');
+  await request(ref+'/restore','POST');
+  assert.deepEqual(calls.map(row=>row.ownerId),Array(5).fill('test|sam'));
+});
+test('A stale tab or a different origin cannot write to the current library', async t => {
+  const { authorize, request, calls } = await fixture(t);
+  await authorize('login','jo');
+  assert.equal((await request('references','POST',{}, {'X-Margin-Library':'stale'})).status,412);
+  assert.equal((await request('references','POST',{}, {origin:'https://other.invalid'})).status,403);
+  assert.equal(calls.length,0);
+});
+test('Two simulated identities keep separate notes in MongoDB across sessions', { skip: !process.env.MONGODB_URI }, async t => {
+  const db = await mongoose.createConnection(process.env.MONGODB_URI, {
+    dbName:'margin_p3', serverSelectionTimeoutMS:8000
+  }).asPromise();
+  const name = 'test_' + randomBytes(12).toString('hex');
+  const model = db.model('TestReference', Reference.schema, name);
+  assert.equal(model.collection.name,name);
+  t.after(async () => {
+    try { await db.collection(name).drop(); } finally { await db.close(); }
+  });
+  const a = await fixture(t,true,model);
+  const b = await fixture(t,true,model);
+  const list = async client => (await client.request('references')).json();
+  await a.authorize('login','alex');
+  await b.authorize('login','sam');
+  const data = { title:'Type study', url:'https://fonts.google.com/knowledge', category:'Typography',
+    project:'Catalogue', note:'Keep the narrow title.', ownerId:'test|sam' };
+  const post = (client, body) => client.request('references','POST',body);
+  assert.equal((await post(a,{...data,url:'invalid'})).status,400);
+  assert.equal((await post(a,{...data,note:'  '})).status,400);
+  const saved = await post(a,data);
+  assert.equal(saved.status,201);
+  const row = await saved.json();
+  assert.ok(!('ownerId' in row));
+  const path = 'references/' + row._id;
+  assert.deepEqual(await list(b),[]);
+  assert.equal((await post(b,{...data,note:'Check the small captions.'})).status,201);
+  const edit = {...data,note:'Try a narrower title.',__v:row.__v};
+  assert.equal((await b.request(path,'PUT',edit)).status,409);
+  await b.request(path,'DELETE');
+  assert.equal((await list(a))[0].note,data.note);
+  assert.equal((await a.request(path,'PUT',edit)).status,200);
+  assert.equal((await a.request(path,'PUT',edit)).status,409);
+  assert.equal((await a.request(path,'DELETE')).status,204);
+  assert.deepEqual(await list(a),[]);
+  assert.equal((await b.request(path+'/restore','POST')).status,404);
+  assert.equal((await a.request(path+'/restore','POST')).status,200);
+  await a.request('auth/logout','POST');
+  assert.equal((await a.request('references')).status,401);
+  const returning = await fixture(t,true,model);
+  await returning.authorize('login','alex');
+  assert.deepEqual((await list(returning)).map(x=>x.note),[edit.note]);
+  assert.deepEqual((await list(b)).map(x=>x.note),['Check the small captions.']);
+});

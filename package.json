@@ -1,0 +1,22 @@
+{
+  "name": "margin-p3",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --watch --env-file-if-exists=.env server.js",
+    "build": "node --check auth.js && node --check app.js && node --check server.js && node --check public/app.js && node --check public/samples.js",
+    "test": "node --test",
+    "test:db": "node --env-file=.env --test"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "express-openid-connect": "^3.4.0",
+    "mongoose": "^9.0.0",
+    "serverless-http": "^3.2.0"
+  }
+}

@@ -1,0 +1,10 @@
+.env*
+.git/
+.local/
+docs/
+test/
+bruno/
+node_modules/
+*.command
+netlify/
+*.md

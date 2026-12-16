@@ -1,0 +1,15 @@
+node_modules/
+.env
+.netlify/
+.DS_Store
+.vercel
+
+.hallmark/
+.env.*
+!.env.example
+.local/
+docs/
+bruno/
+netlify/
+netlify.toml
+*.command

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Save design references with source links, notes and project context.">
+<title>Margin: Reference library</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23232323'/%3E%3Cpath d='M16 47V18h8l8 15 8-15h8v29h-8V32l-8 14-8-14v15z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to references</a>
+<header class="app-header"><a class="brand" href="/" aria-label="Margin home">Margin</a><div class="auth-links" hidden>
+<a href="/api/auth/login">Sign in</a><a class="primary" href="/api/auth/signup">Create account</a>
+</div>
+<details id="account" hidden><summary><span id="account-name">Account</span></summary>
+<form method="post" action="/api/auth/logout"><p id="account-email"></p><button type="submit">Sign out</button></form>
+</details></header>
+<main id="main">
+<p id="auth-status" role="status" hidden></p>
+<section class="collection" aria-labelledby="collection-title">
+<div class="collection-heading"><div><h1 id="collection-title">Sample library</h1><p class="library-count"></p></div><button class="primary" id="new" hidden><span aria-hidden="true">+</span> Save a reference</button></div>
+<div id="tools" hidden>
+<div class="filters">
+<label class="search"><span>Search</span><input id="search" type="search" placeholder="Title, note or project" aria-label="Search references"></label>
+<label class="project-filter"><span>Project</span><select id="project-filter"><option value="">All projects</option></select></label>
+<label class="sort-filter"><span>Sort</span><select id="sort"><option value="newest">Newest first</option><option value="title">Title A to Z</option></select></label>
+</div>
+<nav aria-label="Filter by discipline"><button class="active" id="all">All disciplines</button><div id="categories"></div></nav>
+<div class="results-line"><p id="filter-summary" role="status"></p><span><span id="count">0</span> shown</span></div>
+</div>
+<div id="load-state" role="status">Loading references…</div><button class="secondary" id="retry" hidden>Retry loading</button>
+<div hidden class="list-heading" aria-hidden="true"><span>Source</span><span>Design note</span><span>Organisation</span><span>Actions</span></div>
+<div id="grid" class="grid"></div>
+<div id="empty" hidden><h2>No saved references</h2><p>Save a source link with a design note to start your library.</p><button class="secondary" id="empty-add"><span aria-hidden="true">+</span> Save a reference</button></div>
+<noscript><p>JavaScript is required to load and edit this library. Enable JavaScript, then reload this page.</p></noscript>
+</section>
+
+</main>
+<dialog id="editor" aria-labelledby="editor-title"><form id="reference-form" novalidate><div class="dialog-header"><div><h2 id="editor-title">Save a reference</h2></div><button type="button" class="icon-button" id="close" aria-label="Close form">×</button></div><p class="form-intro">All fields are required except Project.</p>
+<label>Title <input name="title" aria-label="Title" required maxlength="120" placeholder="e.g. Editorial type study" aria-describedby="title-error"><small class="field-error" id="title-error"></small></label>
+<label>Source link <input name="url" aria-label="Source link" type="url" required maxlength="2000" placeholder="https://…" aria-describedby="url-help url-error"><small id="url-help">Use the original creator’s page whenever possible.</small><small class="field-error" id="url-error"></small></label>
+<div class="form-row"><label>Discipline <select name="category" aria-label="Discipline" required aria-describedby="category-error"><option value="">Choose a discipline</option></select><small class="field-error" id="category-error"></small></label><label>Project <span class="optional">optional</span><input name="project" aria-label="Project" maxlength="80" list="projects" placeholder="e.g. Visual Identity" aria-describedby="project-error"><datalist id="projects"></datalist><small class="field-error" id="project-error"></small></label></div>
+<label>Design note <textarea name="note" aria-label="Design note" required maxlength="1200" rows="4" placeholder="What works here? How might it inform your own design?" aria-describedby="note-help note-error"></textarea><small id="note-help">Capture a specific detail about type, colour, layout or interaction.</small><small class="field-error" id="note-error"></small></label>
+<p id="form-status" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary" id="cancel">Cancel</button><button type="submit" class="primary" id="save">Save reference</button></div></form></dialog>
+<dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Remove this reference?</h2><p id="delete-description"></p><p>You can undo this after removing it.</p><div class="dialog-actions"><button class="secondary" id="delete-cancel">Keep reference</button><button class="danger" id="delete-confirm">Remove reference</button></div><p id="delete-status" role="alert"></p></dialog>
+<div class="toast" id="toast" hidden role="status"><span id="toast-message"></span><button id="undo" hidden>Undo</button><button id="toast-close" aria-label="Dismiss notification">×</button></div>
+<template id="card"><article class="card">
+<div class="source-column"><h2><a class="source" target="_blank" rel="noopener noreferrer"></a></h2><span class="source-domain"></span><span class="card-date"></span></div>
+<p class="card-note"></p>
+<dl class="organisation"><div><dt>Discipline</dt><dd class="category-pill"></dd></div><div><dt>Project</dt><dd class="project-tag"></dd></div></dl>
+<div class="card-actions"><button class="edit">Edit</button><button class="remove">Remove</button></div>
+</article></template>
+</body></html>
