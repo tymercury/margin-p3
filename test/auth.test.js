@@ -138,11 +138,19 @@ test('Two simulated identities keep separate notes in MongoDB across sessions', 
     dbName:'margin_p3', serverSelectionTimeoutMS:8000
   }).asPromise();
   const name = 'test_' + randomBytes(12).toString('hex');
+  // Only the collection created by this test is eligible for cleanup.
+  let records;
+  t.after(async () => {
+    try {
+      if (!records) return;
+      await records.drop();
+      assert.equal(await db.db.listCollections({ name }, { nameOnly:true }).hasNext(), false);
+      t.diagnostic('Temporary test collection removed.');
+    } finally { await db.close(); }
+  });
+  records = await db.db.createCollection(name);
   const model = db.model('TestReference', Reference.schema, name);
   assert.equal(model.collection.name,name);
-  t.after(async () => {
-    try { await db.collection(name).drop(); } finally { await db.close(); }
-  });
   const a = await fixture(t,true,model);
   const b = await fixture(t,true,model);
   const list = async client => (await client.request('references')).json();
@@ -156,6 +164,7 @@ test('Two simulated identities keep separate notes in MongoDB across sessions', 
   const sharp=(await import('sharp')).default;
   const thumb=await sharp({create:{width:32,height:24,channels:3,background:'coral'}}).webp().toBuffer();
   assert.equal((await post(a,{...data,preview:'invalid'})).status,400);
+  assert.equal(await records.countDocuments(), 0);
   const saved = await post(a,{...data,preview:'data:image/webp;base64,'+thumb.toString('base64')});
   assert.equal(saved.status,201);
   const row = await saved.json();
@@ -167,17 +176,54 @@ test('Two simulated identities keep separate notes in MongoDB across sessions', 
   assert.match((await (await a.request(path+'/preview')).json()).preview,/^data:image\/webp;base64,/);
   assert.deepEqual(await list(b),[]);
   assert.equal((await post(b,{...data,note:'Check the small captions.'})).status,201);
+  // Read the stored documents directly, independent of Express responses and
+  // Mongoose's JSON transform (which deliberately hides ownerId and preview).
+  const readPair = () => records.find({}).sort({ownerId:1}).toArray();
+  const [alex,sam] = await readPair();
+  assert.deepEqual([alex.ownerId,sam.ownerId],['test|alex','test|sam']);
+  assert.equal(alex._id.toHexString(),row._id);
+  assert.notEqual(alex._id.toHexString(),sam._id.toHexString());
+  assert.equal(alex.url,data.url);
+  assert.equal(sam.url,data.url);
+  assert.equal(sam.note,'Check the small captions.');
+  assert.equal(sam.deletedAt,null);
+  assert.equal(sam.__v,0);
+  assert.match(alex.preview,/^data:image\/webp;base64,/);
+  async function checkpoint(action,note,version,removed) {
+    const docs = await readPair();
+    assert.equal(docs.length,2);
+    const [current,other] = docs;
+    assert.deepEqual(other,sam);
+    assert.ok(current._id.equals(alex._id));
+    assert.equal(current.ownerId,alex.ownerId);
+    assert.equal(current.note,note);
+    assert.equal(current.preview,alex.preview);
+    assert.equal(current.__v,version);
+    if (removed) assert.ok(current.deletedAt instanceof Date);
+    else assert.equal(current.deletedAt,null);
+    const active = await records.countDocuments({deletedAt:null});
+    assert.equal(active,removed ? 1 : 2);
+    const evidence = docs.map(({ownerId,note,__v,deletedAt}) => ({ownerId,note,__v,deletedAt}));
+    t.diagnostic('MongoDB ' + JSON.stringify({action,active,rows:evidence}));
+    return docs;
+  }
+  await checkpoint('Save both',data.note,0,false);
   const edit = {...data,note:'Try a narrower title.',__v:row.__v};
   assert.equal((await b.request(path,'PUT',edit)).status,409);
-  await b.request(path,'DELETE');
+  assert.equal((await b.request(path,'DELETE')).status,204);
+  assert.deepEqual(await checkpoint('Sam tries to edit and remove Alex’s copy',data.note,0,false),[alex,sam]);
   assert.equal((await list(a))[0].note,data.note);
   assert.equal((await a.request(path,'PUT',edit)).status,200);
   assert.equal((await a.request(path,'PUT',edit)).status,409);
+  await checkpoint('Alex edits',edit.note,1,false);
   assert.equal((await a.request(path,'DELETE')).status,204);
+  const removed = await checkpoint('Alex removes',edit.note,2,true);
   assert.deepEqual(await list(a),[]);
   assert.equal((await a.request(path+'/preview')).status,404);
   assert.equal((await b.request(path+'/restore','POST')).status,404);
+  assert.deepEqual(await checkpoint('Sam tries Undo',edit.note,2,true),removed);
   assert.equal((await a.request(path+'/restore','POST')).status,200);
+  const restored = await checkpoint('Alex uses Undo',edit.note,3,false);
   await a.request('auth/logout','POST');
   assert.equal((await a.request('references')).status,401);
   const returning = await fixture(t,true,model);
@@ -185,6 +231,7 @@ test('Two simulated identities keep separate notes in MongoDB across sessions', 
   assert.equal((await returning.request(path+'/preview')).status,200);
   assert.deepEqual((await list(returning)).map(x=>x.note),[edit.note]);
   assert.deepEqual((await list(b)).map(x=>x.note),['Check the small captions.']);
+  assert.deepEqual(await checkpoint('Alex signs back in',edit.note,3,false),restored);
 });
 test('Registration configuration returns only public identifiers and Google opens via the issuer', async t=>{
   const {request} = await fixture(t);

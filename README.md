@@ -35,6 +35,8 @@ Save design references with an original source, a note, a discipline and an opti
 
 Use the standard Node 24 distribution with its native sharp dependency. Run `pnpm run build` and `pnpm test`. The SDK tests use a simulated identity provider. To include the MongoDB integration test, run `pnpm run test:db` with a configured .env. The test uses a random test collection and drops only that collection afterwards. It checks two identities, invalid input, conflicting edits, removal, undo and persistence across sessions.
 
+The [Atlas test results](test/atlas-results.md) show what MongoDB stored at seven points in the same test. The test reads both documents directly after each action. A 204 response to a removal request alone cannot tell you whether a document changed.
+
 To check the UI, sign in, save a link with a note, reload and search for a word from the note. Edit, remove and restore it. Sign out and confirm only the sample library appears. A different account should have its own library.
 
 ## Hosting
