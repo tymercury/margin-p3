@@ -51,6 +51,15 @@ h1 { font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -.6px
 .filters { display: grid; grid-template-columns: minmax(0, 1fr) 220px 160px; gap: var(--space-md); padding: 20px; background: var(--color-ground); border: 1px solid var(--color-rule); }
 label { display: flex; flex-direction: column; gap: var(--space-sm); font-size: 14px; font-weight: 500; min-width: 0; }
 input, select, textarea { width: 100%; min-width: 0; background: var(--color-paper); border: 1px solid var(--color-control); border-radius: var(--radius-control); padding: var(--space-sm) 12px; min-height: 44px; font-size: 15px; font-weight: 400; }
+@media not (forced-colors: active) {
+  .filters select {
+    appearance: none;
+    padding-right: 34px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23232323' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 13px center;
+    background-repeat: no-repeat;
+  }
+}
 input::placeholder, textarea::placeholder { color: var(--color-secondary); opacity: 1; }
 textarea { resize: vertical; min-height: 110px; }
 nav, #categories { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); }
@@ -172,11 +181,24 @@ label small { font-size: 12px; color: var(--color-secondary); font-weight: 400; 
 .welcome-actions a {text-underline-offset:4px; font-weight:500;}
 .welcome-actions .start {padding:13px 21px; text-decoration:none;border-radius:3px;}
 .welcome-actions span {display:inline-block;margin-left:5px; font-size:18px;}
-.studies {position:relative; aspect-ratio:1.34; isolation:isolate; pointer-events:none;}
-.studies img {position:absolute; width:48%; border-radius:2px; height:auto; box-shadow:0 20px 28px -9px #271f1733,0 2px 6px #271f1714}
-.studies img:first-child {left:3%; top:10%;transform:rotate(-13deg)}
-.studies img:nth-child(2) {right:2%;top:8%;transform:rotate(12deg)}
-.studies img:last-child {left:26%;top:9%;transform:rotate(-2deg) translateY(7%)}
+.studies {position:relative; aspect-ratio:1.34; isolation:isolate;}
+/* The paper moves inside its stationary hit area to avoid flicker at the edges. */
+.studies span {position:absolute; width:48%; aspect-ratio:420/548;}
+.studies span:first-child {left:3%; top:10%; transform:rotate(-13deg); --tilt:8deg;}
+.studies span:nth-child(2) {right:2%; top:8%; transform:rotate(12deg); --tilt:-8deg;}
+.studies span:last-child {left:26%; top:9%; transform:rotate(-2deg) translateY(7%); --tilt:2deg;}
+.studies img {
+  display:block; width:100%; pointer-events:none; border-radius:2px;
+  box-shadow:0 20px 28px -9px #271f1733,0 2px 6px #271f1714;
+}
+@media (hover:hover) and (pointer:fine) {
+  .studies span:hover {z-index:1;}
+  .studies span:hover img {box-shadow:0 28px 40px -10px #271f1747,0 4px 10px #271f171c;}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .studies img {transition:transform 320ms cubic-bezier(.22,.8,.24,1), box-shadow 300ms ease;}
+  .studies span:hover img {transform:translateY(-8%) rotate(var(--tilt)) scale(1.04);}
+}
 .guest #examples {border-top:1px solid var(--color-rule); min-height:100vh}
 #collection-title {font-size:26px;letter-spacing:-.6px;line-height:1.25;font-weight:600;}
 #collection-title:focus {outline:none}
