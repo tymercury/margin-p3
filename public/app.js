@@ -1,3 +1,4 @@
+import { initCovers, showCover } from './covers.js';
 import { samples } from './samples.js';
 const $ = selector => document.querySelector(selector);
 const categories = ['Typography', 'Branding', 'Packaging', 'UI & Web', 'Editorial', 'Motion'];
@@ -8,6 +9,7 @@ const account = $('#account');
 const status = $('#auth-status');
 const editor = $('#editor');
 const form = $('#reference-form');
+const covers = initCovers(form, api);
 const toast = $('#toast');
 const dateFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
 function notify(message, undo = false) {
@@ -16,7 +18,7 @@ function notify(message, undo = false) {
   toast.hidden = false;
 }
 async function api(path = '', options = {}) {
-  const response = await fetch(`/api/references${path}`, { ...options, headers: { 'Content-Type': 'application/json', 'X-Margin-Library': libraryKey, ...options.headers } });
+  const response = await fetch(path === '/preview' ? '/api/preview' : `/api/references${path}`, { ...options, headers: { 'Content-Type': 'application/json', 'X-Margin-Library': libraryKey, ...options.headers } });
   if (response.status === 412) { location.replace('/'); throw new Error('Account changed.'); }
   if (response.status === 401) {
     location.replace('/?authError=expired');
@@ -34,6 +36,7 @@ function render() {
   if ($('#sort').value === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
   $('#grid').replaceChildren(...filtered.map(item => {
     const fragment = $('#card').content.cloneNode(true);
+    showCover(fragment.querySelector('.thumbnail'),item,api);
     fragment.querySelector('.category-pill').textContent = item.category;
     if (!signedIn) fragment.querySelector('.card-date').remove();
     else fragment.querySelector('.card-date').textContent = `Saved ${dateFormat.format(new Date(item.createdAt))}`;
@@ -87,6 +90,8 @@ async function load() {
     signedIn = Boolean(user);
     document.body.classList.toggle('guest', !signedIn);
     $('.auth-links').hidden = signedIn || !configured;
+    $('#welcome').hidden = signedIn;
+    $('.start').hidden = !configured;
     account.hidden = !signedIn;
     $('#account-name').textContent = user?.name || 'Account';
     $('#account-email').textContent = user?.email || '';
@@ -96,6 +101,7 @@ async function load() {
     items = signedIn ? await api() : samples;
     refreshProjects();
     $('#load-state').hidden = true;
+    if (!signedIn && location.hash === '#examples') requestAnimationFrame(() => $('#examples').scrollIntoView());
   }
   catch(error) {
     loadError = true;
@@ -112,7 +118,9 @@ function openEditor(item = null) {
   if (item) for (const key of ['title','url','category','project','note']) form.elements[key].value = item[key] || '';
   $('#editor-title').textContent = item ? 'Edit your reference' : 'Save a reference';
   $('#save').textContent = item ? 'Save changes' : 'Save reference';
-  editor.showModal(); form.elements.title.focus();
+  covers.open(item);
+  editor.showModal(); editor.scrollTop=0;
+  (item ? form.elements.title : form.elements.url).focus();
 }
 function validate(input) {
   input.setCustomValidity('');
@@ -129,11 +137,14 @@ function validate(input) {
 for (const name of ['title','url','category','project','note']) form.elements[name].addEventListener('input', event => { if (event.target.hasAttribute('aria-invalid')) validate(event.target); });
 form.onsubmit = async event => {
   event.preventDefault();
+  covers.accept();
   const controls = ['title','url','category','project','note'].map(name => form.elements[name]);
   const valid = controls.map(validate);
   if (valid.includes(false)) { controls[valid.indexOf(false)].focus(); return; }
   const body = Object.fromEntries(new FormData(form));
   const existing = editing;
+  const preview = covers.value();
+  if (preview !== undefined) body.preview = preview;
   if (existing) body.__v = existing.__v;
   $('#save').disabled = true; $('#form-status').textContent = 'Saving your reference…';
   try {
@@ -169,6 +180,7 @@ $('#delete-cancel').onclick = () => $('#delete-dialog').close();
 $('#toast-close').onclick = () => toast.hidden = true;
 $('#search').oninput = $('#project-filter').onchange = $('#sort').onchange = render;
 $('#retry').onclick = load;
+$('#explore').addEventListener('click', () => $('#collection-title').focus({preventScroll:true}));
 function showStatus(message) {
   status.textContent = message;
   status.hidden = false;

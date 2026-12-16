@@ -161,3 +161,79 @@ label small { font-size: 12px; color: var(--color-secondary); font-weight: 400; 
   .auth-links .primary { padding-inline: 10px; }
   .app-header { gap: 8px; }
 }
+
+#welcome {
+  display:grid; grid-template-columns: 1fr 1fr; gap:5%; align-items:center;
+  min-height: min(78vh, 790px); padding:clamp(56px,7vw,106px) 2%;
+}
+.introduction h1 {font-size:clamp(48px,5.6vw,84px); line-height:1.01; letter-spacing:-.058em; max-width:12ch;}
+.introduction p {margin:26px 0 32px; font-size:clamp(17px,1.5vw,21px); color:#535352;max-width:39ch;line-height:1.55;}
+.welcome-actions {display:flex;align-items:center;gap:14px 24px; flex-wrap:wrap;}
+.welcome-actions a {text-underline-offset:4px; font-weight:500;}
+.welcome-actions .start {padding:13px 21px; text-decoration:none;border-radius:3px;}
+.welcome-actions span {display:inline-block;margin-left:5px; font-size:18px;}
+.studies {position:relative; aspect-ratio:1.34; isolation:isolate; pointer-events:none;}
+.studies img {position:absolute; width:48%; border-radius:2px; height:auto; box-shadow:0 20px 28px -9px #271f1733,0 2px 6px #271f1714}
+.studies img:first-child {left:3%; top:10%;transform:rotate(-13deg)}
+.studies img:nth-child(2) {right:2%;top:8%;transform:rotate(12deg)}
+.studies img:last-child {left:26%;top:9%;transform:rotate(-2deg) translateY(7%)}
+.guest #examples {border-top:1px solid var(--color-rule); min-height:100vh}
+#collection-title {font-size:26px;letter-spacing:-.6px;line-height:1.25;font-weight:600;}
+#collection-title:focus {outline:none}
+.collection {padding-bottom:70px}
+.source-column {display:grid;grid-template-columns:clamp(78px,8vw,114px) minmax(0,1fr);gap:16px;align-items:start;}
+.thumbnail {display:flex;align-items:center;justify-content:center;aspect-ratio:1.25;background:#f3f3f1;overflow:hidden;border-radius:3px;text-decoration:none;font-size:24px;letter-spacing:-.04em;font-weight:600}
+.thumbnail img {width:100%;height:100%;object-fit:contain;display:block;}
+.guest .thumbnail {aspect-ratio:420/548;}
+#editor {padding:22px 26px}
+#editor .form-intro {margin:4px 0 12px}
+#editor label {gap:5px}
+#editor textarea {min-height:78px;height:85px}
+#editor .dialog-actions {margin-top:16px}
+#reference-form > label, .form-row {margin-top:12px}
+.cover-row {display:flex; gap:16px; align-items:center;margin-top:14px;font-size:14px;}
+#cover {width:98px;flex:none}
+#image-info {display:block;color:var(--color-secondary);font-size:13px}
+.cover-row button, #use-title {min-height:32px;text-decoration:underline;text-underline-offset:3px;padding:3px 0;margin-right:12px;font-size:13px}
+#suggestion {color:var(--color-secondary);font-size:13px;}
+#use-title {color:var(--color-ink);}
+#reference-form input[name=title]::placeholder {color:#757575}
+@media (min-width:761px) {
+  body:not(.guest) :is(.list-heading,.card){grid-template-columns:minmax(0,1.35fr) minmax(0,1.35fr) minmax(0,.68fr) 72px;}
+  .guest :is(.list-heading,.card){grid-template-columns:minmax(0,1.35fr) minmax(0,1.4fr) minmax(0,.7fr);}
+}
+@media (max-width:960px) {
+  #welcome {gap:4%;padding-inline:0;min-height:0}
+  .source-column {gap:12px}
+}
+@media (max-width:760px) {
+  #welcome {grid-template-columns:1fr;gap:32px;padding:56px 4% 44px;}
+  .introduction h1 {font-size:clamp(44px,10.7vw,62px)}
+  .introduction p {margin:18px 0 24px}
+  .studies {width:min(94%,410px);margin:auto}
+  .welcome-actions {gap:12px 16px;font-size:14px}
+  .welcome-actions .start {padding:12px}
+  .source-column {grid-template-columns:minmax(0,1fr)}
+  .source-column .thumbnail {width: min(100%,195px)}
+  .guest .source-column {grid-template-columns:86px 1fr;grid-column:1/-1;}
+  #editor {padding:18px}
+  input,textarea,select {font-size:16px}
+}
+
+.register main {max-width:394px;padding-block:clamp(50px,10vh,128px);}
+.register h1 {margin-bottom:32px; font-size:28px; letter-spacing:-.8px;}
+.register label {margin:19px 0 7px}
+.register input {min-height:49px;}
+.password-wrap {position:relative}
+#password {padding-right:70px}
+#show {position:absolute;right:3px;top:2px;font-size:14px;}
+#password-help {color:#61615e;min-height:24px;font-size:14px;margin-top:6px;}
+#password-help.error,#registration-status,#email-status {color:#a02d26;font-size:14px}
+#registration-status:not(:empty),#email-status:not(:empty) {margin-top:8px}
+.register main a:is(.primary,.secondary),#continue {display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border-radius:3px;font-weight:500;text-decoration:none;}
+.register .secondary {border:1px solid #858580}
+.register .secondary:hover {background:#f7f7f6}
+.register main section>p {margin:24px 0;text-align:center;}
+#success>p {text-align:left!important}
+.register main p.or {margin:16px 0;color:#666}
+#continue {margin-top:9px}

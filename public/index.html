@@ -8,17 +8,29 @@
 <link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to references</a>
+<a class="skip" href="#main">Skip to content</a>
 <header class="app-header"><a class="brand" href="/" aria-label="Margin home">Margin</a><div class="auth-links" hidden>
-<a href="/api/auth/login">Sign in</a><a class="primary" href="/api/auth/signup">Create account</a>
+<a href="/api/auth/login">Sign in</a><a class="primary" href="/signup.html">Create account</a>
 </div>
 <details id="account" hidden><summary><span id="account-name">Account</span></summary>
 <form method="post" action="/api/auth/logout"><p id="account-email"></p><button type="submit">Sign out</button></form>
 </details></header>
 <main id="main">
 <p id="auth-status" role="status" hidden></p>
-<section class="collection" aria-labelledby="collection-title">
-<div class="collection-heading"><div><h1 id="collection-title">Sample library</h1><p class="library-count"></p></div><button class="primary" id="new" hidden><span aria-hidden="true">+</span> Save a reference</button></div>
+<section id="welcome" hidden aria-labelledby="welcome-heading">
+<div class="introduction">
+<h1 id="welcome-heading">Your private design library.</h1>
+<p>Save a link and note what caught your eye. Browse previews or search by project or keyword to find it again.</p>
+<div class="welcome-actions"><a class="start primary" href="/signup.html">Create account</a><a href="#examples" id="explore">Explore the sample library <span aria-hidden="true">↓</span></a></div>
+</div>
+<div class="studies" aria-label="Three sample design references">
+<img src="/studies/type.svg" alt="Cream serif type specimen">
+<img src="/studies/flora.svg" alt="Blue botanical journal cover">
+<img src="/studies/forma.svg" alt="Orange Forma exhibition poster">
+</div>
+</section>
+<section class="collection" id="examples" aria-labelledby="collection-title">
+<div class="collection-heading"><div><h2 tabindex="-1" id="collection-title"></h2><p class="library-count"></p></div><button class="primary" id="new" hidden><span aria-hidden="true">+</span> Save a reference</button></div>
 <div id="tools" hidden>
 <div class="filters">
 <label class="search"><span>Search</span><input id="search" type="search" placeholder="Title, note or project" aria-label="Search references"></label>
@@ -36,16 +48,21 @@
 </section>
 
 </main>
-<dialog id="editor" aria-labelledby="editor-title"><form id="reference-form" novalidate><div class="dialog-header"><div><h2 id="editor-title">Save a reference</h2></div><button type="button" class="icon-button" id="close" aria-label="Close form">×</button></div><p class="form-intro">All fields are required except Project.</p>
-<label>Title <input name="title" aria-label="Title" required maxlength="120" placeholder="e.g. Editorial type study" aria-describedby="title-error"><small class="field-error" id="title-error"></small></label>
-<label>Source link <input name="url" aria-label="Source link" type="url" required maxlength="2000" placeholder="https://…" aria-describedby="url-help url-error"><small id="url-help">Use the original creator’s page whenever possible.</small><small class="field-error" id="url-error"></small></label>
+<dialog id="editor" aria-labelledby="editor-title"><form id="reference-form" novalidate><div class="dialog-header"><div><h2 id="editor-title">Save a reference</h2></div><button type="button" class="icon-button" id="close" aria-label="Close form">×</button></div><p class="form-intro">Project and preview image are optional.</p>
+
+<label>Source link <input name="url" aria-label="Source link" type="url" required maxlength="2000" placeholder="https://…" aria-describedby="url-help url-error"><small id="url-help">Margin checks this page for a title and preview.</small><small class="field-error" id="url-error"></small></label>
+<label>Title <input name="title" aria-label="Title" autocomplete="off" required maxlength="120" placeholder="Give this reference a title" aria-describedby="suggestion title-error"><small class="field-error" id="title-error"></small></label>
+<div id="suggestion" aria-live="polite"><button type="button" id="use-title" hidden>Use suggested title</button><span id="title-status"></span></div>
+<div class="cover-row"><div class="thumbnail" id="cover"></div><div><span id="image-info" role="status">Preview image</span>
+<div><button type="button" id="upload">Choose image</button><button type="button" id="reset-cover" hidden>Remove image</button></div>
+<input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden></div></div>
 <div class="form-row"><label>Discipline <select name="category" aria-label="Discipline" required aria-describedby="category-error"><option value="">Choose a discipline</option></select><small class="field-error" id="category-error"></small></label><label>Project <span class="optional">optional</span><input name="project" aria-label="Project" maxlength="80" list="projects" placeholder="e.g. Visual Identity" aria-describedby="project-error"><datalist id="projects"></datalist><small class="field-error" id="project-error"></small></label></div>
 <label>Design note <textarea name="note" aria-label="Design note" required maxlength="1200" rows="4" placeholder="What works here? How might it inform your own design?" aria-describedby="note-help note-error"></textarea><small id="note-help">Capture a specific detail about type, colour, layout or interaction.</small><small class="field-error" id="note-error"></small></label>
 <p id="form-status" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary" id="cancel">Cancel</button><button type="submit" class="primary" id="save">Save reference</button></div></form></dialog>
 <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Remove this reference?</h2><p id="delete-description"></p><p>You can undo this after removing it.</p><div class="dialog-actions"><button class="secondary" id="delete-cancel">Keep reference</button><button class="danger" id="delete-confirm">Remove reference</button></div><p id="delete-status" role="alert"></p></dialog>
 <div class="toast" id="toast" hidden role="status"><span id="toast-message"></span><button id="undo" hidden>Undo</button><button id="toast-close" aria-label="Dismiss notification">×</button></div>
 <template id="card"><article class="card">
-<div class="source-column"><h2><a class="source" target="_blank" rel="noopener noreferrer"></a></h2><span class="source-domain"></span><span class="card-date"></span></div>
+<div class="source-column"><a class="thumbnail" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"></a><div><h2><a class="source" target="_blank" rel="noopener noreferrer"></a></h2><span class="source-domain"></span><span class="card-date"></span></div></div>
 <p class="card-note"></p>
 <dl class="organisation"><div><dt>Discipline</dt><dd class="category-pill"></dd></div><div><dt>Project</dt><dd class="project-tag"></dd></div></dl>
 <div class="card-actions"><button class="edit">Edit</button><button class="remove">Remove</button></div>

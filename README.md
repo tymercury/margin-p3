@@ -2,12 +2,16 @@
 
 [Open Margin](https://margin-p3-tymercury.vercel.app) · DESN31927 Project 3, System Design Remix · Yinman Tang
 
-Save design references with an original source, a note, a discipline and an optional project. Search the note or filter by project to find it later. The three public examples are read-only. Signing in opens a separate personal library.
+Save design references with an original source, a note, a discipline and an optional project. Search the note or filter by project to find it later. The landing page explains the workflow and links to three original, read-only design studies. Signing in opens a separate personal library.
 
 ## How it works
 
 - The browser loads public examples from `public/samples.js`. Private data comes from the Express API in `app.js`.
-- `auth.js` handles Auth0 login, registration, callback and sign-out. Express reads the verified subject from the session. The API ignores owner fields from forms and scopes reads, edits, removal and undo to that subject.
+- The main registration page sends email and password directly from the browser to Auth0’s database signup endpoint. The password stays out of the Margin API and MongoDB. Users sign in via Universal Login after email registration. Google, sign-in and the alternate hosted signup page use the existing Auth0 redirect flow. Auth0 controls its own inline warnings on that alternate page.
+- The eight-character rule appears on focus. The Margin form checks length on blur and submit. Auth0 applies the configured password policy independently.
+- After a public link is entered, /api/preview requests that page and a supported social image without sending account cookies. It checks each destination and limits response sizes. The server uses htmlparser2 and sharp to extract a title and make a small WebP. This request reveals the requested link to its source. Use public URLs only.
+- The title appears in grey. Press Tab in Title or select the suggestion to accept it. A manually typed title takes priority. The image can be replaced or removed. Pages that block previews get site initials unless a custom image is chosen. Saved WebP images use the same session and owner checks as notes. Legacy entries can load a preview on demand.
+- `auth.js` handles the Auth0 redirects, callback and sign-out. Express reads the verified subject from the session. The API ignores owner fields from forms and scopes reads, edits, removal and undo to that subject.
 - The library key from `GET /api/auth/session` goes in the `X-Margin-Library` header. This catches account changes between tabs. The session determines ownership independently.
 - MongoDB stores references in `margin_p3.references`. The version field guards against overwriting newer edits. Remove sets a deletion date. Undo restores the row while the notification is open. Removed records remain in storage.
 - Design scope includes one optional project per reference. There is no shared workspace, public profile or permanent erase action.
@@ -16,7 +20,7 @@ Save design references with an original source, a note, a discipline and an opti
 
 1. Use Node 24 and pnpm. Run `pnpm install --frozen-lockfile`.
 2. Copy `.env.example` to `.env` for a fresh checkout. Generate a session secret with `openssl rand -hex 32`. Keep all credentials out of Git and public files.
-3. Create an Auth0 Regular Web Application. Enable its email and password database connection. Enter the domain (host only), client ID and client secret as shown in the example. Set the following URLs.
+3. Create an Auth0 Regular Web Application. Enable Username-Password-Authentication and Google for this application. Set the database password minimum to 8 characters to match the form. Enter the domain (host only), client ID and client secret as shown in the example. Set the following URLs.
 
 | Setting | Development |
 | --- | --- |
@@ -29,7 +33,7 @@ Save design references with an original source, a note, a discipline and an opti
 
 ## Verification
 
-Run `pnpm run build` and `pnpm test`. The SDK tests use a simulated identity provider. To include the MongoDB integration test, run `pnpm run test:db` with a configured .env. The test uses a random test collection and drops only that collection afterwards. It checks two identities, invalid input, conflicting edits, removal, undo and persistence across sessions.
+Use the standard Node 24 distribution with its native sharp dependency. Run `pnpm run build` and `pnpm test`. The SDK tests use a simulated identity provider. To include the MongoDB integration test, run `pnpm run test:db` with a configured .env. The test uses a random test collection and drops only that collection afterwards. It checks two identities, invalid input, conflicting edits, removal, undo and persistence across sessions.
 
 To check the UI, sign in, save a link with a note, reload and search for a word from the note. Edit, remove and restore it. Sign out and confirm only the sample library appears. A different account should have its own library.
 
@@ -42,4 +46,6 @@ The Vercel entry point is api/index.js. Deploy to a separate project, set the fi
 - [Margin P2](https://github.com/tymercury/margin-reference-library) supplied the original library interface and shared CRUD workflow.
 - [Auth0 Express quickstart](https://auth0.com/docs/quickstart/webapp/express) and [SDK examples](https://github.com/auth0/express-openid-connect/blob/master/EXAMPLES.md) informed the login and session flow.
 - [Mongoose validation](https://mongoosejs.com/docs/validation.html) informed the model checks. [Atomic updates](https://mongoosejs.com/docs/tutorials/findoneandupdate.html) informed version checking.
+- [Raindrop.io](https://raindrop.io/) informed the order of the introduction and demo. [Open Graph](https://ogp.me/) describes the public title and cover metadata. [Auth0 Authentication API](https://auth0.com/docs/api/authentication) documents registration.
+- Classmates reported confusion about the initial library, early password warnings, text-only records and manual naming. These observations informed the second iteration. The product uses page metadata without a generative AI service.
 - Codex assisted with research, diagrams, implementation, browser testing, deployment and documentation. The designer defined personal ownership, chose Auth0, directed the login revisions and retained the P2 visual style.

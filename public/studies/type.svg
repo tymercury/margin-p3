@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 548">
+<title>Serif — Type specimen</title>
+<rect width="420" height="548" fill="#f4efdd"/>
+<g fill="#14191c"><text x="20" y="45" font-family="Arial" font-size="21">Type specimens</text>
+<text x="397" y="45" font-family="Arial" font-size="21" text-anchor="end">Nº 03</text>
+<text x="5" y="356" font-family="Times New Roman, serif" font-size="358" letter-spacing="-31">Aa</text>
+<text x="23" y="491" font-size="51" font-family="Times New Roman, serif" font-style="italic">Serif</text>
+<text x="25" y="520" font-family="Arial" font-size="15">Regular / Italic</text>
+<path d="M23 67H397 M23 412H397" stroke="#191a18" stroke-width="2"/></g></svg>

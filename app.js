@@ -1,3 +1,4 @@
+import { preview, thumbnail } from './preview.js';
 import express from 'express';
 import mongoose from 'mongoose';
 import { authConfig, mountAuth, requireOwner } from './auth.js';
@@ -14,10 +15,12 @@ const schema = new mongoose.Schema({
   category: { type: String, required: true, enum: categories },
   project: { type: String, trim: true, maxlength: 80, default: '' },
   note: { type: String, required: true, trim: true, maxlength: 1200 },
+  preview: { type: String, maxlength: 81000, default: '', select: false },
+  hasPreview: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true, collection: 'references', strict: 'throw' });
 schema.index({ ownerId: 1, deletedAt: 1, createdAt: -1, _id: -1 });
-schema.set('toJSON', { transform(_doc, data) { delete data.ownerId; return data; } });
+schema.set('toJSON', { transform(_doc, data) { delete data.ownerId; delete data.preview; return data; } });
 export const Reference = mongoose.models.Reference || mongoose.model('Reference', schema);
 let connection;
 async function connect() {
@@ -26,12 +29,22 @@ async function connect() {
   await connection;
   return mongoose.connection;
 }
-function fields(body) {
+async function fields(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Please send a reference object.'), { status: 400 });
   const result = {};
   for (const key of ['title', 'url', 'category', 'project', 'note']) {
     if (body[key] !== undefined && typeof body[key] !== 'string') throw Object.assign(new Error(`${key} must be text.`), { status: 400 });
     result[key] = body[key] ?? '';
+  }
+  if (body.preview !== undefined) {
+    if (body.preview === '') result.preview = '';
+    else {
+      try {
+        if (typeof body.preview !== 'string' || !/^data:image\/(?:webp|png);base64,[a-zA-Z0-9+/]+=*$/.test(body.preview)) throw Error();
+        result.preview = await thumbnail(Buffer.from(body.preview.split(',')[1], 'base64'));
+      } catch { throw Object.assign(new Error('Invalid preview.'), { status:400 }); }
+    }
+    result.hasPreview = !!result.preview;
   }
   return result;
 }
@@ -42,26 +55,42 @@ export function createApp({ model = Reference, database = connect, config = auth
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
     next();
   });
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '128kb' }));
   app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.locals.origin = config?.baseURL;
   mountAuth(app, config);
   app.get('/api/health', async (req, res) => { const db = await database(); await db.db.command({ ping: 1 }); res.json({ status: 'connected' }); });
+  const budgets = new Map();
+  app.post('/api/preview', requireOwner, async (req, res) => {
+    const key = res.locals.ownerId;
+    const now = Date.now();
+    for (const [user,window] of budgets) if (window.until < now) budgets.delete(user);
+    const budget = budgets.get(key) || { count:0, until:now + 60000 };
+    budgets.set(key,budget);
+    if (++budget.count > 30) return res.sendStatus(429);
+    if (typeof req.body?.url !== 'string' || !httpUrl(req.body.url)) return res.sendStatus(400);
+    res.json(await preview(req.body.url));
+  });
   app.use('/api/references', requireOwner, async (req, res, next) => { await database(); next(); });
   app.get('/api/references', async (req, res) => {
     const items = await model.find({ ownerId: res.locals.ownerId, deletedAt: null }).sort({ createdAt: -1, _id: -1 }).lean();
     res.json(items);
   });
   app.post('/api/references', async (req, res) => {
-    const item = await model.create({ ...fields(req.body), ownerId: res.locals.ownerId });
+    const item = await model.create({ ...await fields(req.body), ownerId: res.locals.ownerId });
     res.status(201).json(item);
   });
   app.param('id', (req, res, next, id) => {
     if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ error: 'Invalid reference ID.' });
     next();
   });
+  app.get('/api/references/:id/preview', async (req,res) => {
+    const row = await model.findOne({ _id:req.params.id, ownerId:res.locals.ownerId, deletedAt:null }).select('+preview').lean();
+    if (!row?.preview) return res.sendStatus(404);
+    res.json({preview:row.preview});
+  });
   app.put('/api/references/:id', async (req, res) => {
-    const data = fields(req.body);
+    const data = await fields(req.body);
     const version = req.body.__v;
     if (!Number.isInteger(version) || version < 0) return res.status(400).json({ error: 'Reload the reference before editing.' });
     // Validate the complete replacement before applying an atomic version check.

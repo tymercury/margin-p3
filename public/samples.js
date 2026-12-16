@@ -1,18 +1,15 @@
-// Public examples stay separate from every designer's private library.
+// These original design studies are the public demo. They never enter a user's account.
 export const samples = [
   {
-    title: 'Google Fonts Knowledge', url: 'https://fonts.google.com/knowledge',
-    note: 'Compare the shapes of letters at different sizes. Which details make a typeface easier to read?',
-    category: 'Typography', project: 'Type study',
+    title:'Forma', category:'Branding', project:'Exhibition identity', study:'forma',
+    note:'Repeating one oval creates movement without adding a second ink colour.',
   },
   {
-    title: 'Cooper Hewitt collection', url: 'https://collection.cooperhewitt.org/',
-    note: 'Look at how colour and lettering help distinguish different products in the same range.',
-    category: 'Packaging', project: 'Packaging study',
+    title:'Serif', category:'Typography', project:'Type study', study:'type',
+    note:'Compare the weight of the capital A with the thin stroke at the top of the lowercase a.',
   },
   {
-    title: 'AIGA Design Archives', url: 'https://designarchives.aiga.org/',
-    note: 'Compare the cover and inside spreads. How does the grid change as the articles get longer?',
-    category: 'Editorial', project: 'Exhibition catalogue',
-  },
-];
+    title:'Flora', category:'Editorial', project:'Botanical journal', study:'flora',
+    note:'Cropping the pale blue petals at the edge makes the flower feel bigger than the cover.',
+  }
+].map(item => ({...item, url:new URL('/studies/' + item.study + '.svg', location.origin).href}));

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.auth0.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Create your Margin account</title>
+<link rel="stylesheet" href="/style.css"><script type="module" src="/signup.js"></script>
+</head>
+<body class="register">
+<header class="app-header"><a href="/" class="brand">Margin</a><div class="auth-links"><a href="/api/auth/login">Sign in</a></div></header>
+<main>
+<section id="registration">
+<h1>Create your Margin account</h1>
+<form id="register" novalidate>
+<label for="email">Email address</label>
+<input id="email" type="email" autocomplete="email" required aria-describedby="email-status">
+<p id="email-status" role="alert"></p>
+<label for="password">Password</label>
+<div class="password-wrap"><input id="password" type="password" autocomplete="new-password" required aria-describedby="password-help"><button id="show" type="button" aria-label="Show password">Show</button></div>
+<p id="password-help" aria-live="polite"></p>
+<button type="submit" class="primary" id="continue">Create account</button>
+<p id="registration-status" role="alert"></p>
+</form>
+<p class="or">or</p>
+<a class="secondary" href="/api/auth/google">Continue with Google</a>
+<p>Already have an account? <a href="/api/auth/login">Sign in</a></p>
+<p id="hosted" hidden><a href="/api/auth/signup">Continue on Auth0</a></p>
+</section>
+<section id="success" hidden>
+<h1 tabindex="-1">Your account is ready</h1>
+<p>Sign in with your new account to open your private library.</p>
+<a href="/api/auth/login" class="primary">Sign in to Margin</a>
+</section>
+</main>
+</body></html>

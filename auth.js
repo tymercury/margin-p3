@@ -30,6 +30,13 @@ export function mountAuth(app, config) {
     // Detect a switched account in another tab without exposing the Auth0 subject.
     app.locals.libraryKey = sub => createHmac('sha256', config.secret).update('library:' + sub).digest('base64url');
     app.use(auth(config));
+    // Only public identifiers. The browser sends registration directly to Auth0.
+    app.get('/api/auth/registration', (_req,res) => res.json({
+      issuer:config.issuerBaseURL, clientId:config.clientID
+    }));
+    app.get('/api/auth/google', (req,res) => res.oidc.login({
+      returnTo:config.baseURL, authorizationParams:{connection:'google-oauth2'}
+    }));
     app.get('/api/auth/signup', (req, res) => res.oidc.login({
       returnTo: config.baseURL,
       authorizationParams: { screen_hint: 'signup' },
