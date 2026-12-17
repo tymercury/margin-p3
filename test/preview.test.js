@@ -30,3 +30,7 @@ test('Untitled references use a heading, readable path or site without query dat
   assert.equal(linkTitle('https://example.org/%AA'),'example.org');
   assert.equal(linkTitle(''),'');
 });
+test('A page with no metadata can supply a short first paragraph, excluding scripts and forms',()=>{
+  const html='<nav><p>Private navigation data</p></nav><form><p>Ignore these fields with some private information</p></form><p>A floral cover with a <b>blue</b> flower on a white background.</p><p>Other text</p>';
+  assert.deepEqual(extract(html,'https://example.org'),{title:'',description:'A floral cover with a blue flower on a white background.'});
+});

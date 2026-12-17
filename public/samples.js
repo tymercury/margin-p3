@@ -12,4 +12,4 @@ export const samples = [
     title:'Flora', category:'Editorial', project:'Botanical journal', study:'flora',
     note:'Cropping the pale blue petals at the edge makes the flower feel bigger than the cover.',
   }
-].map(item => ({...item, url:new URL('/studies/' + item.study + '.svg', location.origin).href}));
+].map(item => ({...item, url:new URL('/studies/' + item.study + '.webp', location.origin).href}));

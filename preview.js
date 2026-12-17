@@ -53,19 +53,28 @@ async function read(value, signal, redirects = 3) {
 export function extract(html, url) {
   const tags = {};
   let title = '', inTitle = false, heading = '', inHeading = false;
+  let paragraph = '', inParagraph = false, ignored = 0;
+  const ignore = new Set(['script','style','nav','footer','form','template','noscript']);
   const parser = new Parser({
     onopentag(name, attrs) {
+      if (ignore.has(name)) ignored++;
+      if (ignored) return;
+      if (name === 'p' && paragraph.trim().length < 30) inParagraph = true;
       if (name === 'title') inTitle = true;
       if (name === 'h1' && !heading.trim()) inHeading = true;
       if (name !== 'meta') return;
       const key = (attrs.property || attrs.name || '').toLowerCase();
-      if (/^(og:title|twitter:title|og:image(:url|:secure_url)?|twitter:image(:src)?)$/.test(key) && attrs.content) tags[key] ||= attrs.content;
+      if (/^(og:title|twitter:title|description|og:description|twitter:description|og:image(:url|:secure_url)?|twitter:image(:src)?)$/.test(key) && attrs.content) tags[key] ||= attrs.content;
     },
     ontext(text) {
+      if (ignored) return;
+      if (inParagraph && paragraph.length<500) paragraph += text;
       if (inTitle) title += text;
       if (inHeading) heading += text;
     },
     onclosetag(name) {
+      if (ignore.has(name)) ignored = Math.max(0,ignored-1);
+      if (name === 'p' && inParagraph) { inParagraph=false; paragraph+=' '; }
       if (name === 'title') inTitle = false;
       if (name === 'h1') inHeading = false;
     }
@@ -75,9 +84,11 @@ export function extract(html, url) {
   title = candidates.map(text => (text || '').replace(/\s+/g, ' ').trim())
     .find(text => text && !/^(home|untitled( document)?|index|just a moment\.*|access denied)$/i.test(text))
     ?.slice(0,120) || '';
+  const description = (tags['og:description'] || tags.description || tags['twitter:description'] || (paragraph.trim().length >= 30 ? paragraph : '')).replace(/\s+/g,' ').trim().slice(0,480);
+  const extra = description ? { description } : {};
   const image = tags['og:image:secure_url'] || tags['og:image'] || tags['og:image:url'] || tags['twitter:image'] || tags['twitter:image:src'];
-  try { if (image) return { title, image: new URL(image, url).href }; } catch {}
-  return { title };
+  try { if (image) return { title, ...extra, image: new URL(image, url).href }; } catch {}
+  return { title, ...extra };
 }
 
 export async function thumbnail(bytes) {
@@ -98,6 +109,7 @@ export async function preview(value) {
     if (!raster.test(page.type)) {
       const meta = extract(page.data.toString('utf8'),page.url);
       result.title = meta.title;
+      if (meta.description) result.description = meta.description;
       if (!meta.image) return result;
       page = await read(meta.image,signal);
     }

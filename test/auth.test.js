@@ -12,7 +12,7 @@ const client = 'margin-test';
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-async function fixture(t, configured = true, collection = null) {
+async function fixture(t, configured = true, collection = null, ai = null, readPage) {
   let nonce;
   const config = configured ? authConfig({
     AUTH0_BASE_URL: 'http://127.0.0.1:5051', AUTH0_DOMAIN: new URL(issuer).host,
@@ -42,7 +42,7 @@ async function fixture(t, configured = true, collection = null) {
     findOneAndUpdate(query) { calls.push(query); return null; },
     updateOne(query) { calls.push(query); },
   };
-  const server = createApp({ config, database: async () => {}, model: collection || model }).listen(0, '127.0.0.1');
+  const server = createApp({ config, ai, readPage, database: async () => {}, model: collection || model }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -78,7 +78,7 @@ async function fixture(t, configured = true, collection = null) {
     const { libraryKey, ...account } = await session.json();
     assert.ok(libraryKey);
     key = libraryKey;
-    assert.deepEqual(account, { configured:true, user:{ name, email:name+'@example.com' } });
+    assert.deepEqual(account, { configured:true, ...(ai && {aiEnabled:true}), user:{ name, email:name+'@example.com' } });
   }
   return {request, authorize, calls};
 }
@@ -264,4 +264,37 @@ test('Registration configuration returns only public identifiers and Google open
   assert.equal(google.searchParams.get('connection'),'google-oauth2');
   assert.equal((await request('preview','POST',{url:'https://example.org/'})).status,401);
   assert.equal((await request('references/1234567890abcdef12345678/preview')).status,401);
+});
+
+test('Semantic search scopes candidates to this session and rejects guest AI calls', async t=>{
+  const model={find(filter){
+    assert.deepEqual(filter,{ownerId:'test|alex',deletedAt:null});
+    return {select:()=>({lean:async()=>[{_id:'owned',title:'Flora'}]})};
+  }};
+  const ai={embed:async texts=>texts.map(()=>[1,0])};
+  const {authorize,request}=await fixture(t,true,model,ai);
+  for (const path of ['suggest','references/semantic']) assert.equal((await request(path,'POST',{})).status,401);
+  await authorize('login','alex');
+  const response=await request('references/semantic','POST',{query:'blue',ownerId:'test|sam'});
+  assert.deepEqual(await response.json(),{ids:['owned']});
+});
+
+test('Suggestions are opt-in, never send a designer note, and tolerate unavailable AI',async t=>{
+  const page={title:'Flora',description:'Blue flowers'};
+  const input={url:'https://example.org/',note:'private'};
+  let calls=0;
+  const ai={suggest(data){assert.deepEqual(data,page);calls++;
+    if(calls===1) return {title:'Flora',category:'Editorial',description:'Blue petals'};
+    throw Error('private provider error');
+  }};
+  const {authorize,request}=await fixture(t,true,null,ai,async()=>page);
+  await authorize('login','alex');
+  await request('preview','POST',input);
+  assert.equal(calls,0);
+  const result=await request('suggest','POST',input);
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).category,'Editorial');
+  const failure=await request('suggest','POST',input);
+  assert.equal(failure.status,503);
+  assert.doesNotMatch(await failure.text(),/private/);
 });

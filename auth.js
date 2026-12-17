@@ -50,6 +50,7 @@ export function mountAuth(app, config) {
     const user = req.oidc?.isAuthenticated() && req.oidc.user;
     res.json({
       configured: Boolean(config),
+      ...(user && app.locals.aiEnabled && {aiEnabled:true}),
       ...(user && { libraryKey: app.locals.libraryKey(user.sub) }),
       user: user ? { name: user.nickname || user.name || user.email || 'Account', email: user.email || '' } : null,
     });

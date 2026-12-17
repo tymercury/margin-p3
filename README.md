@@ -16,6 +16,20 @@ Paste a source link and choose a discipline. Add a project or a design note now 
 - MongoDB stores references in `margin_p3.references`. The version field guards against overwriting newer edits. Remove sets a deletion date. Undo restores the row while the notification is open. Removed records remain in storage.
 - Design scope includes one optional project per reference. There is no shared workspace, public profile or permanent erase action.
 
+## Optional AI
+
+After pasting a public link, choose **Suggest with AI**. Margin fetches the page on the server. It uses the page title, description or short opening paragraph and the public preview image when available. [Gemma 4](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) suggests a title, one of six disciplines and an editable visual description. The [prompt and validator](ai.js) restrict the response to those fields. Review the suggestion. The model can mistake a brand application for an editorial poster. A page that blocks previews may need a manual title or category.
+
+Keyword search runs locally. **Search by meaning** sends the query and uncached reference titles, disciplines and visual descriptions to Cloudflare [BGE-M3](https://developers.cloudflare.com/workers-ai/models/bge-m3/). Express selects only active references for the signed-in owner, then ranks them by cosine similarity. This is an ordering of the library, so even weak matches can appear lower down. Visual details missing from the text cannot be matched reliably. Use Edit and Suggest with AI to add descriptions to older links.
+
+The AI requests exclude the note, project field, uploaded cover and account details. Avoid sensitive information in queries and titles. Neither action runs automatically. If the provider times out or reaches its limit, manual entry and keyword search remain available. In-memory cache and request limits are per server instance.
+
+### Try the workflow
+
+1. Save the three original study images from [Flora](https://margin-p3-tymercury.vercel.app/studies/flora.webp), [Forma](https://margin-p3-tymercury.vercel.app/studies/forma.webp) and [Type](https://margin-p3-tymercury.vercel.app/studies/type.webp). Use Suggest with AI for each and leave the design note blank.
+2. Review Forma’s discipline. Choose Branding to retain the context of the exhibition identity.
+3. Search for “蓝色花朵封面” (blue flower cover), then click Search by meaning. Compare the first result with keyword search. Try “black serif letters on cream”. Outputs may vary.
+
 ## Local setup
 
 1. Use Node 24 and pnpm. Run `pnpm install --frozen-lockfile`.
@@ -29,7 +43,8 @@ Paste a source link and choose a discipline. Add a project or a design note now 
 | AUTH0_BASE_URL | http://127.0.0.1:5051 |
 
 4. Set MONGODB_URI to a MongoDB connection string with read and write access to margin_p3. No P2 data migration or seed script is required.
-5. Run `pnpm start` and open http://127.0.0.1:5051. Restart after changing the environment. The sample library works without Auth0.
+5. For optional AI, set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN from the [Workers AI REST setup](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Restrict the token to Workers AI in this account. Use server-side secrets in deployment. Leave both blank to hide AI controls.
+6. Run `pnpm start` and open http://127.0.0.1:5051. Restart after changing the environment. The sample library works without Auth0.
 
 ## Verification
 
@@ -49,5 +64,5 @@ The Vercel entry point is api/index.js. Deploy to a separate project, set the fi
 - [Auth0 Express quickstart](https://auth0.com/docs/quickstart/webapp/express) and [SDK examples](https://github.com/auth0/express-openid-connect/blob/master/EXAMPLES.md) informed the login and session flow.
 - [Mongoose validation](https://mongoosejs.com/docs/validation.html) informed the model checks. [Atomic updates](https://mongoosejs.com/docs/tutorials/findoneandupdate.html) informed version checking.
 - [Raindrop.io](https://raindrop.io/) informed the order of the introduction and demo. [Open Graph](https://ogp.me/) describes the public title and cover metadata. [Auth0 Authentication API](https://auth0.com/docs/api/authentication) documents registration.
-- Classmates reported confusion about the initial library, early password warnings, text-only records and manual naming. These observations informed the second iteration. A follow-up test showed that requiring a note and naming untitled pages slowed saving. Users can now add notes later and accept a fallback title on save. No generative AI service receives saved references.
+- Classmates reported confusion about the initial library, early password warnings, text-only records and manual naming. These observations informed the second iteration. A follow-up test showed that requiring a note and naming untitled pages slowed saving. Users can now add notes later and accept a fallback title on save. An optional suggestion now helps with untitled pages. Search by meaning can rank references without a personal note.
 - Codex assisted with research, diagrams, implementation, browser testing, deployment and documentation. The designer defined personal ownership, chose Auth0, directed the login revisions and retained the P2 visual style.

@@ -260,3 +260,26 @@ label small { font-size: 12px; color: var(--color-secondary); font-weight: 400; 
 #success>p {text-align:left!important}
 .register main p.or {margin:16px 0;color:#666}
 #continue {margin-top:9px}
+
+.search-line { display:flex; gap:8px; margin-top:8px; }
+#semantic { flex:none; font-size:14px; }
+#semantic-help, #semantic-status, #assist-help, #assist-status { color:var(--color-secondary); font-size:13px; line-height:1.45; }
+#semantic-help, #semantic-status:not(:empty), #assist-status:not(:empty) { margin-top:8px; }
+#assist { margin-top:12px; display:grid; align-items:center; grid-template-columns:auto 1fr; gap:4px 12px; }
+#assist-status { grid-column:1/-1; }
+#suggest { font-size:14px; }
+#editor #ai-detail textarea { min-height:72px; height:72px; }
+#editor:has(#ai-detail:not([hidden])) textarea[name=note] { min-height:56px;height:56px; }
+#editor:has(#ai-detail:not([hidden])) #note-help {display:none;}
+#editor:has(#ai-detail:not([hidden])) .dialog-header h2 {font-size:21px}
+#editor:has(#ai-detail:not([hidden])) .form-intro {display:none;}
+#editor:has(#ai-detail:not([hidden])) #assist-status {margin:0;}
+#editor:has(#ai-detail:not([hidden])) .dialog-actions { position:sticky;bottom:-22px;background:white;padding:12px 0;margin-top:4px; }
+#editor:has(#ai-detail:not([hidden])) {padding-bottom:14px}
+#semantic-help { margin-left:1px; }
+#semantic-status:not(:empty) {font-weight:500;color:var(--color-ink);}
+@media(max-width:520px) {
+  .search-line { flex-wrap:wrap; }
+  #semantic {width:100%;}
+  #assist {grid-template-columns:1fr;}
+}

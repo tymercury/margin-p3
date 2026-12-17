@@ -1,15 +1,18 @@
+import { initAssist } from './assist.js';
 import { initCovers, showCover } from './covers.js';
 import { samples } from './samples.js';
 const $ = selector => document.querySelector(selector);
 const categories = ['Typography', 'Branding', 'Packaging', 'UI & Web', 'Editorial', 'Motion'];
 let items = [], discipline = '', editing = null, removing = null, lastRemoved = null;
 let loading = false, loadError = false;
+let ranking = null, searchVersion = 0, previousSort = 'newest';
 let signedIn = false, authReady = false, libraryKey = '';
 const account = $('#account');
 const status = $('#auth-status');
 const editor = $('#editor');
 const form = $('#reference-form');
 const covers = initCovers(form, api);
+const assist = initAssist(form, api);
 const toast = $('#toast');
 const dateFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
 function notify(message, undo = false) {
@@ -18,7 +21,7 @@ function notify(message, undo = false) {
   toast.hidden = false;
 }
 async function api(path = '', options = {}) {
-  const response = await fetch(path === '/preview' ? '/api/preview' : `/api/references${path}`, { ...options, headers: { 'Content-Type': 'application/json', 'X-Margin-Library': libraryKey, ...options.headers } });
+  const response = await fetch(['/preview','/suggest'].includes(path) ? '/api'+path : `/api/references${path}`, { ...options, headers: { 'Content-Type': 'application/json', 'X-Margin-Library': libraryKey, ...options.headers } });
   if (response.status === 412) { location.replace('/'); throw new Error('Account changed.'); }
   if (response.status === 401) {
     location.replace('/?authError=expired');
@@ -29,11 +32,50 @@ async function api(path = '', options = {}) {
   if (!response.ok) throw new Error(data.error || 'Something went wrong. Try again.');
   return data;
 }
+function resetSearch() {
+  searchVersion++;
+  ranking = null;
+  $('#semantic-status').textContent = '';
+  $('#semantic').disabled = false;
+  if ($('#sort').value==='relevance') $('#sort').value=previousSort;
+  $('#sort option[value="relevance"]')?.remove();
+  $('#sort').disabled = false;
+}
+async function byMeaning() {
+  resetSearch();
+  const query = $('#search').value.trim();
+  const status = $('#semantic-status');
+  if (!query || query.length > 300) {
+    status.textContent = 'Describe what you remember in 1–300 characters.';
+    $('#search').focus();
+    render();
+    return;
+  }
+  const version = searchVersion;
+  $('#semantic').disabled = true;
+  status.textContent = 'Finding related references…';
+  try {
+    const result = await api('/semantic', {method:'POST',body:JSON.stringify({query})});
+    if (version !== searchVersion) return;
+    ranking = new Map(result.ids.map((id,i)=>[id,i]));
+    previousSort = $('#sort').value;
+    $('#sort').add(new Option('Best match','relevance',false,true));
+    $('#sort').disabled = true;
+    status.textContent = 'Closest matches first. Edit the search to return to keywords.';
+  } catch (error) {
+    if (version === searchVersion) status.textContent = error.message;
+  } finally {
+    if (version === searchVersion) { $('#semantic').disabled = false; render(); }
+  }
+}
+$('#semantic').onclick = byMeaning;
 function render() {
   const query = $('#search').value.toLowerCase().trim();
   const project = $('#project-filter').value;
-  const filtered = items.filter(item => (!discipline || item.category === discipline) && (!project || item.project === project) && [item.title, item.note, item.project, item.category].some(value => (value || '').toLowerCase().includes(query)));
-  if ($('#sort').value === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
+  const filtered = items.filter(item => (!discipline || item.category === discipline) && (!project || item.project === project) &&
+    (ranking ? ranking.has(item._id) : [item.title, item.note, item.project, item.category, item.aiDescription].some(value => (value || '').toLowerCase().includes(query))));
+  if (ranking) filtered.sort((a,b)=>ranking.get(a._id)-ranking.get(b._id));
+  else if ($('#sort').value === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
   $('#grid').replaceChildren(...filtered.map(item => {
     const fragment = $('#card').content.cloneNode(true);
     showCover(fragment.querySelector('.thumbnail'),item,api);
@@ -73,7 +115,7 @@ function render() {
     : (authReady ? 'Read-only examples. Sign in to save your own references.' : 'Read-only examples.');
   $('#empty').hidden = loading || loadError || filtered.length > 0;
   $('#empty h2').textContent = items.length ? 'No matching references' : 'Save your first reference';
-  $('#empty p').textContent = items.length ? 'Try another search, project or discipline.' : 'Paste a link and choose a discipline. Add notes whenever you like. Only you can see your saved references.';
+  $('#empty p').textContent = items.length ? (query && !ranking && !$('#semantic').hidden ? 'Try Search by meaning to find related references without an exact keyword.' : 'Try another search, project or discipline.') : 'Paste a link and choose a discipline. Add notes whenever you like. Only you can see your saved references.';
   $('#empty-add').hidden = !signedIn || items.length > 0;
   $('#empty-add').className = 'primary';
   $('#filter-summary').textContent = discipline || 'All disciplines';
@@ -91,8 +133,11 @@ async function load() {
   try {
     const response = await fetch('/api/auth/session', { cache: 'no-store' });
     if (!response.ok) throw new Error('Could not check your account.');
-    const { user, configured, libraryKey: currentKey } = await response.json();
+    const { user, configured, aiEnabled, libraryKey: currentKey } = await response.json();
     libraryKey = currentKey || '';
+    resetSearch();
+    for (const id of ['#assist','#semantic','#semantic-help']) $(id).hidden = !aiEnabled || !user;
+    $('#search').placeholder = aiEnabled && user ? 'Keyword or visual detail' : 'Title, note or project';
     items = [];
     authReady = configured;
     signedIn = Boolean(user);
@@ -127,6 +172,7 @@ function openEditor(item = null) {
   $('#editor-title').textContent = item ? 'Edit your reference' : 'Save a reference';
   $('#save').textContent = item ? 'Save changes' : 'Save reference';
   covers.open(item);
+  assist.open(item);
   editor.showModal(); editor.scrollTop=0;
   (item ? form.elements.title : form.elements.url).focus();
 }
@@ -150,6 +196,7 @@ form.onsubmit = async event => {
   if (valid.includes(false)) { controls[valid.indexOf(false)].focus(); return; }
   const body = Object.fromEntries(new FormData(form));
   if (!body.title.trim()) body.title = covers.suggestion();
+  if (!body.aiDescription && !editing?.aiDescription) delete body.aiDescription;
   const existing = editing;
   const preview = covers.value();
   if (preview !== undefined) body.preview = preview;
@@ -158,7 +205,7 @@ form.onsubmit = async event => {
   try {
     const saved = await api(existing ? `/${existing._id}` : '', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(body) });
     items = existing ? items.map(item => item._id === saved._id ? saved : item) : [saved, ...items];
-    discipline = ''; $('#search').value = ''; $('#project-filter').value = ''; refreshProjects(); render();
+    resetSearch(); discipline = ''; $('#search').value = ''; $('#project-filter').value = ''; refreshProjects(); render();
     editor.close(); notify(existing ? 'Your changes are saved.' : 'Saved to your private library.');
   } catch(error) { $('#form-status').textContent = `${error.message} Your form is kept here. Check the library before retrying if the connection dropped.`; }
   finally { $('#save').disabled = false; }
@@ -171,7 +218,7 @@ $('#delete-confirm').onclick = async () => {
 };
 $('#undo').onclick = async () => {
   $('#undo').disabled = true;
-  try { const restored = await api(`/${lastRemoved._id}/restore`, { method: 'POST' }); items = [restored, ...items.filter(item => item._id !== restored._id)].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)); refreshProjects(); render(); notify('Reference restored.'); }
+  try { const restored = await api(`/${lastRemoved._id}/restore`, { method: 'POST' }); resetSearch(); items = [restored, ...items.filter(item => item._id !== restored._id)].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)); refreshProjects(); render(); notify('Reference restored.'); }
   catch(error) { notify(error.message, true); }
   finally { $('#undo').disabled = false; }
 };
@@ -186,7 +233,8 @@ $('#new').onclick = $('#empty-add').onclick = () => openEditor();
 $('#close').onclick = $('#cancel').onclick = () => editor.close();
 $('#delete-cancel').onclick = () => $('#delete-dialog').close();
 $('#toast-close').onclick = () => toast.hidden = true;
-$('#search').oninput = $('#project-filter').onchange = $('#sort').onchange = render;
+$('#search').oninput = () => { resetSearch(); render(); };
+$('#project-filter').onchange = $('#sort').onchange = render;
 $('#retry').onclick = load;
 $('#explore').addEventListener('click', () => $('#collection-title').focus({preventScroll:true}));
 function showStatus(message) {

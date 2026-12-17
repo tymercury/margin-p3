@@ -1,3 +1,4 @@
+import { cloudflare, semanticRanker } from './ai.js';
 import { linkTitle } from './public/link-title.js';
 import { preview, thumbnail } from './preview.js';
 import express from 'express';
@@ -17,6 +18,7 @@ const schema = new mongoose.Schema({
   project: { type: String, trim: true, maxlength: 80, default: '' },
   note: { type: String, default: '', trim: true, maxlength: 1200 },
   preview: { type: String, maxlength: 81000, default: '', select: false },
+  aiDescription: { type:String, trim:true, maxlength:260, default:'' },
   hasPreview: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true, collection: 'references', strict: 'throw' });
@@ -38,6 +40,10 @@ async function fields(body) {
     if (key === 'note' && body.note === undefined) continue;
     result[key] = body[key] ?? '';
   }
+  if (body.aiDescription !== undefined) {
+    if (typeof body.aiDescription !== 'string' || body.aiDescription.length > 260) throw Object.assign(new Error('Invalid description'),{status:400});
+    result.aiDescription = body.aiDescription;
+  }
   if (!result.title.trim()) result.title = linkTitle(result.url);
   if (body.preview !== undefined) {
     if (body.preview === '') result.preview = '';
@@ -51,7 +57,7 @@ async function fields(body) {
   }
   return result;
 }
-export function createApp({ model = Reference, database = connect, config = authConfig() } = {}) {
+export function createApp({ model = Reference, database = connect, config = authConfig(), ai = cloudflare(), readPage = preview } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -61,20 +67,52 @@ export function createApp({ model = Reference, database = connect, config = auth
   app.use(express.json({ limit: '128kb' }));
   app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.locals.origin = config?.baseURL;
+  app.locals.aiEnabled = !!ai;
+  const rank = semanticRanker(ai);
   mountAuth(app, config);
   app.get('/api/health', async (req, res) => { const db = await database(); await db.db.command({ ping: 1 }); res.json({ status: 'connected' }); });
   const budgets = new Map();
-  app.post('/api/preview', requireOwner, async (req, res) => {
-    const key = res.locals.ownerId;
-    const now = Date.now();
-    for (const [user,window] of budgets) if (window.until < now) budgets.delete(user);
-    const budget = budgets.get(key) || { count:0, until:now + 60000 };
-    budgets.set(key,budget);
-    if (++budget.count > 30) return res.sendStatus(429);
-    if (typeof req.body?.url !== 'string' || !httpUrl(req.body.url)) return res.sendStatus(400);
-    res.json(await preview(req.body.url));
+  function limit(group, max) {
+    return (req,res,next) => {
+      const key = group + ':' + res.locals.ownerId;
+      const now = Date.now();
+      for (const [user,window] of budgets) if (window.until < now) budgets.delete(user);
+      const budget = budgets.get(key) || { count:0, until:now + 60000 };
+      budgets.set(key,budget);
+      if (++budget.count > max) return res.status(429).json({error:'Try again in a minute.'});
+      next();
+    };
+  }
+  const validLink = url => typeof url === 'string' && url.length <= 2000 && httpUrl(url);
+  app.post('/api/preview', requireOwner, limit('preview',30), async (req, res) => {
+    if (!validLink(req.body?.url)) return res.sendStatus(400);
+    res.json(await readPage(req.body.url));
+  });
+  app.post('/api/suggest', requireOwner, limit('suggest',6), async (req,res) => {
+    if (!validLink(req.body?.url)) return res.sendStatus(400);
+    if (ai) {
+      try {
+        const suggestion = await ai.suggest(await readPage(req.body.url),categories);
+        if (suggestion) return res.json(suggestion);
+        return res.status(422).json({error:'Not enough public page information. You can save manually.'});
+      } catch { /* Do not expose provider errors. */ }
+    }
+    res.status(503).json({error:'AI is unavailable. You can still save manually.'});
   });
   app.use('/api/references', requireOwner, async (req, res, next) => { await database(); next(); });
+  app.post('/api/references/semantic', limit('semantic',12), async(req,res)=>{
+    const query = req.body?.query;
+    if (typeof query !== 'string' || !query.trim() || query.length>300) return res.status(400).json({error:'Enter a search of up to 300 characters.'});
+    if (ai) {
+      const ownerId = res.locals.ownerId;
+      const rows = await model.find({ownerId,deletedAt:null}).select('_id title category aiDescription').lean();
+      try {
+        const ids = rows.length ? await rank(rows,query.trim(),ownerId) : [];
+        return res.json({ids});
+      } catch { /* Leave keyword search available. */ }
+    }
+    res.status(503).json({error:'Semantic search is unavailable. Showing keyword matches.'});
+  });
   app.get('/api/references', async (req, res) => {
     const items = await model.find({ ownerId: res.locals.ownerId, deletedAt: null }).sort({ createdAt: -1, _id: -1 }).lean();
     res.json(items);
