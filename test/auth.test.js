@@ -298,3 +298,18 @@ test('Suggestions are opt-in, never send a designer note, and tolerate unavailab
   assert.equal(failure.status,503);
   assert.doesNotMatch(await failure.text(),/private/);
 });
+
+test('AI reads the selected screenshot without fetching the link or sending other fields',async t=>{
+  const sharp=(await import('sharp')).default;
+  const jpg=await sharp({create:{width:40,height:60,channels:3,background:'orange'}}).jpeg().toBuffer();
+  const preview='data:image/jpeg;base64,'+jpg.toString('base64');
+  let seen;
+  const ai={suggest(data){seen=data;return {title:'Orange Type Poster',category:'Typography',description:'Orange background'};}};
+  const {authorize,request}=await fixture(t,true,null,ai,async()=>{throw Error('unexpected fetch');});
+  await authorize('login','alex');
+  const input={url:'https://example.org/',preview,note:'private',project:'private'};
+  assert.equal((await request('suggest','POST',input)).status,200);
+  assert.deepEqual(Object.keys(seen),['preview']);
+  assert.match(seen.preview,/^data:image\/webp;base64,/);
+  assert.equal((await request('suggest','POST',{...input,preview:'not an image'})).status,400);
+});

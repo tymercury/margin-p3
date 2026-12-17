@@ -209,15 +209,14 @@ label small { font-size: 12px; color: var(--color-secondary); font-weight: 400; 
 .thumbnail img {width:100%;height:100%;object-fit:contain;display:block;}
 .guest .thumbnail {aspect-ratio:420/548;}
 #editor {padding:22px 26px}
-#editor .form-intro {margin:4px 0 12px}
 #editor label {gap:5px}
 #editor textarea {min-height:78px;height:85px}
 #editor .dialog-actions {margin-top:16px}
 #reference-form > label, .form-row {margin-top:12px}
-.cover-row {display:flex; gap:16px; align-items:center;margin-top:14px;font-size:14px;}
+.cover-row {display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center;margin-top:14px;font-size:14px;}
 #cover {width:98px;flex:none}
 #image-info {display:block;color:var(--color-secondary);font-size:13px}
-.cover-row button, #use-title {min-height:32px;text-decoration:underline;text-underline-offset:3px;padding:3px 0;margin-right:12px;font-size:13px}
+#upload, #reset-cover, #use-title {min-height:32px;text-decoration:underline;text-underline-offset:3px;padding:3px 0;margin-right:12px;font-size:13px}
 #suggestion {color:var(--color-secondary);font-size:13px;}
 #use-title {color:var(--color-ink);}
 #reference-form input[name=title]::placeholder {color:#757575}
@@ -263,17 +262,21 @@ label small { font-size: 12px; color: var(--color-secondary); font-weight: 400; 
 
 .search-line { display:flex; gap:8px; margin-top:8px; }
 #semantic { flex:none; font-size:14px; }
-#semantic-help, #semantic-status, #assist-help, #assist-status { color:var(--color-secondary); font-size:13px; line-height:1.45; }
+#semantic-help, #semantic-status, #assist-status { color:var(--color-secondary); font-size:13px; line-height:1.45; }
 #semantic-help, #semantic-status:not(:empty), #assist-status:not(:empty) { margin-top:8px; }
-#assist { margin-top:12px; display:grid; align-items:center; grid-template-columns:auto 1fr; gap:4px 12px; }
-#assist-status { grid-column:1/-1; }
-#suggest { font-size:14px; }
-#editor #ai-detail textarea { min-height:72px; height:72px; }
+#assist {margin-left:auto}
+#suggest {font-size:14px; white-space:nowrap}
+#editor .cover-row > div:nth-child(2) {flex:1; min-width:170px}
+#editor .cover-row.drag {background:var(--color-hover);outline:2px dashed var(--color-secondary)}
+@media (max-width:535px) {
+  #assist, #suggest {width:100%}
+  #cover {width:76px}
+  #editor .cover-row > div:nth-child(2) {min-width:135px}
+}
+#editor #ai-detail textarea { min-height:84px; height:84px; }
 #editor:has(#ai-detail:not([hidden])) textarea[name=note] { min-height:56px;height:56px; }
-#editor:has(#ai-detail:not([hidden])) #note-help {display:none;}
 #editor:has(#ai-detail:not([hidden])) .dialog-header h2 {font-size:21px}
-#editor:has(#ai-detail:not([hidden])) .form-intro {display:none;}
-#editor:has(#ai-detail:not([hidden])) #assist-status {margin:0;}
+#editor:has(#ai-detail:not([hidden])) #assist-status:not(:empty) {margin:7px 0;}
 #editor:has(#ai-detail:not([hidden])) .dialog-actions { position:sticky;bottom:-22px;background:white;padding:12px 0;margin-top:4px; }
 #editor:has(#ai-detail:not([hidden])) {padding-bottom:14px}
 #semantic-help { margin-left:1px; }
@@ -281,5 +284,4 @@ label small { font-size: 12px; color: var(--color-secondary); font-weight: 400; 
 @media(max-width:520px) {
   .search-line { flex-wrap:wrap; }
   #semantic {width:100%;}
-  #assist {grid-template-columns:1fr;}
 }

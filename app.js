@@ -19,6 +19,7 @@ const schema = new mongoose.Schema({
   note: { type: String, default: '', trim: true, maxlength: 1200 },
   preview: { type: String, maxlength: 81000, default: '', select: false },
   aiDescription: { type:String, trim:true, maxlength:260, default:'' },
+  previewRemoved: {type:Boolean,default:false},
   hasPreview: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true, collection: 'references', strict: 'throw' });
@@ -31,6 +32,12 @@ async function connect() {
   connection ??= mongoose.connect(process.env.MONGODB_URI, { dbName: 'margin_p3', serverSelectionTimeoutMS: 8000 }).catch(error => { connection = null; throw error; });
   await connection;
   return mongoose.connection;
+}
+async function safePreview(data) {
+  try {
+    if (typeof data !== 'string' || data.length > 100000 || !/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(data)) throw Error();
+    return await thumbnail(Buffer.from(data.split(',')[1], 'base64'));
+  } catch { throw Object.assign(new Error('Invalid preview.'), { status:400 }); }
 }
 async function fields(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Please send a reference object.'), { status: 400 });
@@ -48,12 +55,10 @@ async function fields(body) {
   if (body.preview !== undefined) {
     if (body.preview === '') result.preview = '';
     else {
-      try {
-        if (typeof body.preview !== 'string' || !/^data:image\/(?:webp|png);base64,[a-zA-Z0-9+/]+=*$/.test(body.preview)) throw Error();
-        result.preview = await thumbnail(Buffer.from(body.preview.split(',')[1], 'base64'));
-      } catch { throw Object.assign(new Error('Invalid preview.'), { status:400 }); }
+      result.preview = await safePreview(body.preview);
     }
     result.hasPreview = !!result.preview;
+    result.previewRemoved = !result.hasPreview && body.previewRemoved===true;
   }
   return result;
 }
@@ -92,10 +97,12 @@ export function createApp({ model = Reference, database = connect, config = auth
     if (!validLink(req.body?.url)) return res.sendStatus(400);
     if (ai) {
       try {
-        const suggestion = await ai.suggest(await readPage(req.body.url),categories);
+        const page = req.body.preview ? {preview:await safePreview(req.body.preview)} : await readPage(req.body.url);
+        if (req.body.preview === '') delete page.preview;
+        const suggestion = await ai.suggest(page,categories);
         if (suggestion) return res.json(suggestion);
-        return res.status(422).json({error:'Not enough public page information. You can save manually.'});
-      } catch { /* Do not expose provider errors. */ }
+        return res.status(422).json({error:'Paste a screenshot or choose an image, then try again.'});
+      } catch (error) { if (error.status === 400) return res.status(400).json({error:'Invalid preview.'}); }
     }
     res.status(503).json({error:'AI is unavailable. You can still save manually.'});
   });

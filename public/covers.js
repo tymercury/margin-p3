@@ -34,11 +34,12 @@ const observer = new IntersectionObserver(entries=>{
 export function showCover(box,item,api) {
   box.href = item.url;
   draw(box,item.study ? item.url : '',item.url);
-  if (item.study || item.hasPreview === false) return;
+  if (item.study || item.previewRemoved) return;
+  if (item.hasPreview === false && !/(^|\.)(pinterest\.[a-z.]+|pin\.it|behance\.net)$/.test(new URL(item.url).hostname)) return;
   box.loadCover = async () => {
     if (item.hasPreview) return draw(box,await stored(item,api),item.url);
     // P3 records saved before previews existed. Never change a saved note in the background.
-    const key = 'legacy:' + item._id;
+    const key = 'legacy:' + item._id + ':' + item.__v;
     if (!cache.has(key)) cache.set(key,lookup(api,item.url).then(x=>x.preview).catch(()=>''));
     draw(box,await cache.get(key),item.url);
   };
@@ -51,30 +52,39 @@ async function upload(file) {
   if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>10000000) throw Error();
   const image = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
-  const ratio = Math.min(400/image.width,300/image.height,1);
+  const ratio = Math.min(600/image.width,600/image.height,1);
   canvas.width=Math.max(1,Math.round(ratio*image.width));
   canvas.height=Math.max(1,Math.round(ratio*image.height));
-  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
   image.close();
-  const data=canvas.toDataURL('image/webp',0.76);
-  if (!/^data:image\/(webp|png)/.test(data) || data.length > 100000) throw Error();
-  return data;
+  for (const quality of [0.82,0.65,0.45,0.28]) {
+    let data=canvas.toDataURL('image/webp',quality);
+    if (!data.startsWith('data:image/webp;')) data=canvas.toDataURL('image/jpeg',quality);
+    if (data.length<=100000) return data;
+  }
+  throw Error();
 }
 export function initCovers(form,api) {
   const { url,title } = form.elements;
   const hint = $('title-status'), use = $('use-title'), info = $('image-info');
-  let generation=0, controller, timer, suggested='', preview, manual=false;
+  let generation=0, controller, timer, finish, pending, current, suggested='', preview, manual=false;
   const reset=()=>{
     clearTimeout(timer);
+    finish?.();
+    finish=pending=null;
     controller?.abort();
     generation++;
   };
   function paint(data,message) {
-    preview=data;
+    current=preview=data;
     draw($('cover'),data,url.value);
     info.textContent=message;
     $('upload').textContent=data?'Replace image':'Choose image';
     $('reset-cover').hidden=!data;
+    $('suggest').textContent=data && manual ? 'Use image with AI' : 'Suggest with AI';
   }
   function hintTitle() {
     title.placeholder=suggested || 'Suggested from your link';
@@ -85,6 +95,7 @@ export function initCovers(form,api) {
     if (title.value.trim() || !suggested) return;
     title.value=suggested;
     title.dispatchEvent(new Event('input'));
+    if (suggested===linkTitle(url.value)) form.dispatchEvent(new Event('acceptfallback'));
   }
   title.addEventListener('input',hintTitle);
   title.addEventListener('keydown',e=>{
@@ -95,45 +106,74 @@ export function initCovers(form,api) {
     reset();
     const token=generation, value=url.value.trim();
     suggested=linkTitle(value);hintTitle();
-    if (!manual) paint('', 'Preview image');
+    if (!manual) paint('', 'Paste or drop an image');
     try {
       const address=new URL(value);
       if (!/^https?:$/.test(address.protocol) || !address.hostname.includes('.') || address.username || address.password) return;
     } catch {return;}
     if (!manual) info.textContent='Checking the page…';
+    if (!manual) pending=new Promise(resolve=>{finish=resolve;});
     timer=setTimeout(async()=>{
       controller=new AbortController();
+      const deadline=setTimeout(()=>{if(generation===token)controller.abort();},10500);
       const result=await lookup(api,value,controller.signal).catch(()=>({}));
-      if (token!==generation || url.value.trim()!==value) return;
+      clearTimeout(deadline);
+      if (token!==generation) return;
+      if (url.value.trim()!==value) return finish?.();
       suggested=result.title || linkTitle(value);
       hintTitle();
-      if (!manual) paint(result.preview||'',result.preview?'Page preview':'No page image found. Add your own if you like.');
+      if (!manual) paint(result.preview||'',result.preview?'Page preview':'Paste or drop a screenshot');
+      if (!manual) finish?.();
     },380);
   }
   url.addEventListener('input', refresh);
   $('upload').onclick=()=>$('image-file').click();
-  $('image-file').onchange=async e=>{
-    const file=e.target.files[0], token=generation;
+  const row=form.querySelector('.cover-row');
+  function replace(file) {
     if (!file) return;
-    e.target.value='';
-    try {
-      const data=await upload(file);
-      if (generation===token) {manual=true;paint(data,'Your image');}
-    } catch {if(generation===token)info.textContent='Choose a JPEG, PNG or WebP under 10 MB.';}
+    reset();
+    const token=generation;
+    form.dispatchEvent(new Event('coverchange'));
+    info.textContent='Preparing preview…';
+    pending=upload(file).then(data=>{
+      if (generation===token) {manual=true;paint(data,'Shared with Cloudflare only if you use AI');}
+    }).catch(()=>{if(generation===token)info.textContent='Choose a JPEG, PNG or WebP under 10 MB.';});
+  }
+  $('image-file').onchange=e=>{replace(e.target.files[0]);e.target.value='';};
+  form.addEventListener('paste',e=>{
+    const file=Array.from(e.clipboardData?.files || []).find(f=>f.type.startsWith('image/'));
+    if (file) {e.preventDefault();replace(file);}
+  });
+  form.addEventListener('dragover',e=>{
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();row.classList.add('drag');
+  });
+  form.addEventListener('dragleave',e=>{if(!form.contains(e.relatedTarget))row.classList.remove('drag');});
+  form.addEventListener('drop',e=>{
+    row.classList.remove('drag');
+    if (e.dataTransfer.files.length) {e.preventDefault();replace(e.dataTransfer.files[0]);}
+  });
+  $('reset-cover').onclick=()=>{
+    reset();manual=true;paint('','Paste or drop an image');
+    form.dispatchEvent(new Event('coverchange'));
   };
-  $('reset-cover').onclick=()=>{manual=true;paint('','Preview removed');};
   $('editor').addEventListener('close', reset);
   return {
     open(item) {
-      reset();manual=false;suggested=linkTitle(url.value);hintTitle();paint(undefined,'Preview image');
+      reset();manual=false;suggested=linkTitle(url.value);hintTitle();paint(undefined,'Paste or drop an image');
       const token=generation;
-      if (item?.hasPreview) stored(item,api).then(data=>{
+      if (item?.hasPreview) pending=stored(item,api).then(data=>{
         if (generation!==token || manual || !data) return;
-        paint(data,'Saved preview');
+        paint(data,'Saved preview · AI uses this image');
         preview=undefined;
       });
-      else if (item && item.hasPreview===undefined) refresh();
+      else if (item && !item.previewRemoved) refresh();
     },
-    value:()=>preview, suggestion:()=>suggested || linkTitle(url.value)
+    async ready() {
+      const token=generation;
+      await pending;
+      return token===generation;
+    },
+    current:()=>current, removed:()=>manual && preview==='', value:()=>preview, suggestion:()=>suggested || linkTitle(url.value)
   };
 }

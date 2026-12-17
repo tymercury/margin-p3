@@ -1,3 +1,4 @@
+import { matches } from './search.js';
 import { initAssist } from './assist.js';
 import { initCovers, showCover } from './covers.js';
 import { samples } from './samples.js';
@@ -12,7 +13,7 @@ const status = $('#auth-status');
 const editor = $('#editor');
 const form = $('#reference-form');
 const covers = initCovers(form, api);
-const assist = initAssist(form, api);
+const assist = initAssist(form, api, covers);
 const toast = $('#toast');
 const dateFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
 function notify(message, undo = false) {
@@ -73,7 +74,7 @@ function render() {
   const query = $('#search').value.toLowerCase().trim();
   const project = $('#project-filter').value;
   const filtered = items.filter(item => (!discipline || item.category === discipline) && (!project || item.project === project) &&
-    (ranking ? ranking.has(item._id) : [item.title, item.note, item.project, item.category, item.aiDescription].some(value => (value || '').toLowerCase().includes(query))));
+    (ranking ? ranking.has(item._id) : matches([item.title, item.note, item.project, item.category, item.aiDescription].join(' '),query)));
   if (ranking) filtered.sort((a,b)=>ranking.get(a._id)-ranking.get(b._id));
   else if ($('#sort').value === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
   $('#grid').replaceChildren(...filtered.map(item => {
@@ -137,7 +138,7 @@ async function load() {
     libraryKey = currentKey || '';
     resetSearch();
     for (const id of ['#assist','#semantic','#semantic-help']) $(id).hidden = !aiEnabled || !user;
-    $('#search').placeholder = aiEnabled && user ? 'Keyword or visual detail' : 'Title, note or project';
+    $('#search').placeholder = user ? 'Keyword or visual detail' : 'Try “orange”, “big letter” or “blue flower”';
     items = [];
     authReady = configured;
     signedIn = Boolean(user);
@@ -194,12 +195,23 @@ form.onsubmit = async event => {
   const controls = ['title','url','category','project','note'].map(name => form.elements[name]);
   const valid = controls.map(validate);
   if (valid.includes(false)) { controls[valid.indexOf(false)].focus(); return; }
+  if ($('#save').disabled) return;
+  $('#save').disabled=true;
+  $('#form-status').textContent='Preparing your reference…';
+  const ready=await covers.ready();
+  $('#save').disabled=false;
+  $('#form-status').textContent='';
+  if (!ready || !editor.open) return;
+  if (!controls.map(validate).every(Boolean)) return;
   const body = Object.fromEntries(new FormData(form));
   if (!body.title.trim()) body.title = covers.suggestion();
   if (!body.aiDescription && !editing?.aiDescription) delete body.aiDescription;
   const existing = editing;
   const preview = covers.value();
-  if (preview !== undefined) body.preview = preview;
+  if (preview !== undefined) {
+    body.preview = preview;
+    body.previewRemoved = covers.removed();
+  }
   if (existing) body.__v = existing.__v;
   $('#save').disabled = true; $('#form-status').textContent = 'Saving your reference…';
   try {

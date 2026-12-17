@@ -34,3 +34,18 @@ test('A page with no metadata can supply a short first paragraph, excluding scri
   const html='<nav><p>Private navigation data</p></nav><form><p>Ignore these fields with some private information</p></form><p>A floral cover with a <b>blue</b> flower on a white background.</p><p>Other text</p>';
   assert.deepEqual(extract(html,'https://example.org'),{title:'',description:'A floral cover with a blue flower on a white background.'});
 });
+
+test('Public design covers exclude board labels, recommendations and avatars',async()=>{
+  const {publicEmbed}=await import('../preview.js');
+  assert.equal(publicEmbed('https://www.behance.net/gallery/123/Study?ref=foo'),'https://www.behance.net/embed/project/123');
+  assert.equal(publicEmbed('https://example.org/gallery/123/Study'),undefined);
+  const pin='https://ca.pinterest.com/pin/123456/';
+  assert.equal(linkTitle(pin),'Pinterest pin');
+  const html='<title>Pin di Board</title><link id="pin-image-preload" href="/work.jpg"><img src="/other.jpg">';
+  assert.deepEqual(extract(html,pin),{image:'https://ca.pinterest.com/work.jpg',title:''});
+  const embed='<title>WindFarm :: Behance</title><svg><title>Behance</title></svg><img alt="Project Cover: WindFarm" srcset="/small.jpg 100w, /big.jpg 808w"><img src="/avatar.jpg">';
+  const meta=extract(embed,'https://www.behance.net/embed/project/123');
+  assert.equal(meta.title,'WindFarm');
+  assert.equal(meta.image,'https://www.behance.net/big.jpg');
+  assert.deepEqual(meta.alternates,['https://www.behance.net/small.jpg']);
+});

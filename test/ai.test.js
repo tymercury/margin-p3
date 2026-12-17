@@ -40,3 +40,16 @@ test('Unavailable inference and malformed vectors fail closed',async()=>{
   const bad=cloudflare(config,async()=>Response.json({success:true,result:{data:[[0,0]]}}));
   await assert.rejects(bad.embed(['Blue']),/Empty vector/);
 });
+
+test('Sample search understands multiple visual details, variants and Chinese',async()=>{
+  const {matches}=await import('../public/search.js');
+  const {samples}=await import('../public/samples.js');
+  for (const [query,title] of Object.entries({'blue flower':'Flora','orange':'Forma','big letter':'Serif','large letters':'Serif','大字母':'Serif','橙色海报':'Forma','蓝色花朵':'Flora','green boat':null})) {
+    assert.deepEqual(samples.filter(row=>matches([row.title,row.note,row.project,row.category,row.aiDescription].join(' '),query)).map(row=>row.title),title?[title]:[]);
+  }
+});
+test('A visual match can break a semantic tie',async()=>{
+  const rank=semanticRanker({embed: async list=>list.map(()=>[1,0])});
+  const rows=[{_id:1,title:'Blue'},{_id:2,title:'Oversized serif letters'}];
+  assert.deepEqual(await rank(rows,'big letter','owner'),['2','1']);
+});
