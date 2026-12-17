@@ -1,3 +1,4 @@
+import { linkTitle } from '../public/link-title.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { destination, extract } from '../preview.js';
@@ -18,4 +19,14 @@ test('Only public web destinations are eligible, including after redirects', asy
     await assert.rejects(destination('https://example.org',addresses('93.184.216.34',ip)));
   }
   assert.equal((await destination('https://example.org',ok)).address,'93.184.216.34');
+});
+
+test('Untitled references use a heading, readable path or site without query data', () => {
+  const html = '<title>Untitled</title><h1>Paper <em>&amp; Ink</em></h1><h1>Details</h1>';
+  assert.equal(extract(html,'https://example.org').title,'Paper & Ink');
+  assert.equal(linkTitle('https://www.example.org/book/blue-poster.pdf?ref=abc#test'),'Blue poster');
+  assert.equal(linkTitle('https://example.org/1234567'),'example.org');
+  assert.equal(linkTitle('https://example.org/%E8%8A%B1%E6%9C%B5'),'花朵');
+  assert.equal(linkTitle('https://example.org/%AA'),'example.org');
+  assert.equal(linkTitle(''),'');
 });

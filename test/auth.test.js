@@ -160,7 +160,8 @@ test('Two simulated identities keep separate notes in MongoDB across sessions', 
     project:'Catalogue', note:'Keep the narrow title.', ownerId:'test|sam' };
   const post = (client, body) => client.request('references','POST',body);
   assert.equal((await post(a,{...data,url:'invalid'})).status,400);
-  assert.equal((await post(a,{...data,note:'  '})).status,400);
+  assert.equal((await post(a,{...data,note:{}})).status,400);
+  assert.equal((await post(a,{...data,note:'x'.repeat(1201)})).status,400);
   const sharp=(await import('sharp')).default;
   const thumb=await sharp({create:{width:32,height:24,channels:3,background:'coral'}}).webp().toBuffer();
   assert.equal((await post(a,{...data,preview:'invalid'})).status,400);
@@ -232,6 +233,27 @@ test('Two simulated identities keep separate notes in MongoDB across sessions', 
   assert.deepEqual((await list(returning)).map(x=>x.note),[edit.note]);
   assert.deepEqual((await list(b)).map(x=>x.note),['Check the small captions.']);
   assert.deepEqual(await checkpoint('Alex signs back in',edit.note,3,false),restored);
+
+  const minimal = { url:'https://example.org/colour-study', category:'Editorial' };
+  const quick = await post(returning, minimal);
+  assert.equal(quick.status,201);
+  const entry = await quick.json();
+  assert.deepEqual([entry.title,entry.note,entry.project],['Colour study','','']);
+  const target = 'references/' + entry._id;
+  const change = async fields => {
+    const response = await returning.request(target,'PUT',{...minimal,title:entry.title,...fields});
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  assert.equal((await change({__v:0,note:'Try this palette'})).note,'Try this palette');
+  assert.equal((await change({__v:1})).note,'Try this palette');
+  assert.equal((await change({__v:2,note:'  '})).note,'');
+  await returning.request('auth/logout','POST');
+  const again = await fixture(t,true,model);
+  await again.authorize('login','alex');
+  assert.equal((await list(again)).find(x=>x._id===entry._id).note,'');
+  assert.equal((await list(b)).length,1);
+  t.diagnostic('Quick save, add, preserve, clear and sign back in passed.');
 });
 test('Registration configuration returns only public identifiers and Google opens via the issuer', async t=>{
   const {request} = await fixture(t);

@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
-    "build": "node --check auth.js && node --check app.js && node --check server.js && node --check public/app.js && node --check public/samples.js && node --check preview.js && node --check public/signup.js && node --check public/covers.js",
+    "build": "node --check auth.js && node --check app.js && node --check server.js && node --check public/app.js && node --check public/samples.js && node --check preview.js && node --check public/signup.js && node --check public/covers.js && node --check public/link-title.js",
     "test": "node --test",
     "test:db": "node --env-file=.env --test"
   },

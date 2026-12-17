@@ -52,19 +52,29 @@ async function read(value, signal, redirects = 3) {
 
 export function extract(html, url) {
   const tags = {};
-  let title = '', inTitle = false;
+  let title = '', inTitle = false, heading = '', inHeading = false;
   const parser = new Parser({
     onopentag(name, attrs) {
       if (name === 'title') inTitle = true;
+      if (name === 'h1' && !heading.trim()) inHeading = true;
       if (name !== 'meta') return;
       const key = (attrs.property || attrs.name || '').toLowerCase();
       if (/^(og:title|twitter:title|og:image(:url|:secure_url)?|twitter:image(:src)?)$/.test(key) && attrs.content) tags[key] ||= attrs.content;
     },
-    ontext(text) { if (inTitle) title += text; },
-    onclosetag(name) { if (name === 'title') inTitle = false; }
+    ontext(text) {
+      if (inTitle) title += text;
+      if (inHeading) heading += text;
+    },
+    onclosetag(name) {
+      if (name === 'title') inTitle = false;
+      if (name === 'h1') inHeading = false;
+    }
   });
   parser.end(html);
-  title = (tags['og:title'] || tags['twitter:title'] || title).replace(/\s+/g, ' ').trim().slice(0,120);
+  const candidates = [tags['og:title'], tags['twitter:title'], title, heading];
+  title = candidates.map(text => (text || '').replace(/\s+/g, ' ').trim())
+    .find(text => text && !/^(home|untitled( document)?|index|just a moment\.*|access denied)$/i.test(text))
+    ?.slice(0,120) || '';
   const image = tags['og:image:secure_url'] || tags['og:image'] || tags['og:image:url'] || tags['twitter:image'] || tags['twitter:image:src'];
   try { if (image) return { title, image: new URL(image, url).href }; } catch {}
   return { title };

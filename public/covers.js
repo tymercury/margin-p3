@@ -1,3 +1,4 @@
+import { linkTitle } from './link-title.js';
 const $ = id => document.getElementById(id);
 const cache = new Map();
 const palette = ['#dee8ee','#ece6d9','#e8e2f0','#dce9df','#f5e0d7'];
@@ -76,12 +77,12 @@ export function initCovers(form,api) {
     $('reset-cover').hidden=!data;
   }
   function hintTitle() {
-    title.placeholder=suggested || 'Give this reference a title';
-    use.hidden=!suggested || !!title.value;
-    hint.textContent=use.hidden?'':'or press Tab in Title';
+    title.placeholder=suggested || 'Suggested from your link';
+    use.hidden=!suggested || !!title.value.trim();
+    hint.textContent=use.hidden?'':'Tab to fill, or save as shown';
   }
   function accept() {
-    if (title.value || !suggested) return;
+    if (title.value.trim() || !suggested) return;
     title.value=suggested;
     title.dispatchEvent(new Event('input'));
   }
@@ -93,7 +94,7 @@ export function initCovers(form,api) {
   function refresh() {
     reset();
     const token=generation, value=url.value.trim();
-    suggested='';hintTitle();
+    suggested=linkTitle(value);hintTitle();
     if (!manual) paint('', 'Preview image');
     try {
       const address=new URL(value);
@@ -104,9 +105,8 @@ export function initCovers(form,api) {
       controller=new AbortController();
       const result=await lookup(api,value,controller.signal).catch(()=>({}));
       if (token!==generation || url.value.trim()!==value) return;
-      suggested=result.title||'';
+      suggested=result.title || linkTitle(value);
       hintTitle();
-      if (!suggested && !title.value) hint.textContent='No page title found. Enter your own.';
       if (!manual) paint(result.preview||'',result.preview?'Page preview':'No page image found. Add your own if you like.');
     },380);
   }
@@ -125,7 +125,7 @@ export function initCovers(form,api) {
   $('editor').addEventListener('close', reset);
   return {
     open(item) {
-      reset();manual=false;suggested='';hintTitle();paint(undefined,'Preview image');
+      reset();manual=false;suggested=linkTitle(url.value);hintTitle();paint(undefined,'Preview image');
       const token=generation;
       if (item?.hasPreview) stored(item,api).then(data=>{
         if (generation!==token || manual || !data) return;
@@ -134,6 +134,6 @@ export function initCovers(form,api) {
       });
       else if (item && item.hasPreview===undefined) refresh();
     },
-    value:()=>preview, accept
+    value:()=>preview, suggestion:()=>suggested || linkTitle(url.value)
   };
 }

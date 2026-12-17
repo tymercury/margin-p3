@@ -1,3 +1,4 @@
+import { linkTitle } from './public/link-title.js';
 import { preview, thumbnail } from './preview.js';
 import express from 'express';
 import mongoose from 'mongoose';
@@ -14,7 +15,7 @@ const schema = new mongoose.Schema({
   url: { type: String, required: true, trim: true, maxlength: 2000, validate: httpUrl },
   category: { type: String, required: true, enum: categories },
   project: { type: String, trim: true, maxlength: 80, default: '' },
-  note: { type: String, required: true, trim: true, maxlength: 1200 },
+  note: { type: String, default: '', trim: true, maxlength: 1200 },
   preview: { type: String, maxlength: 81000, default: '', select: false },
   hasPreview: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
@@ -34,8 +35,10 @@ async function fields(body) {
   const result = {};
   for (const key of ['title', 'url', 'category', 'project', 'note']) {
     if (body[key] !== undefined && typeof body[key] !== 'string') throw Object.assign(new Error(`${key} must be text.`), { status: 400 });
+    if (key === 'note' && body.note === undefined) continue;
     result[key] = body[key] ?? '';
   }
+  if (!result.title.trim()) result.title = linkTitle(result.url);
   if (body.preview !== undefined) {
     if (body.preview === '') result.preview = '';
     else {
@@ -111,7 +114,7 @@ export function createApp({ model = Reference, database = connect, config = auth
   app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
   app.use((error, req, res, next) => {
     if (error.code === 'NO_DATABASE') return res.status(503).json({ error: 'Private storage has not been connected yet.' });
-    if (error.name === 'ValidationError' || error.name === 'StrictModeError') return res.status(400).json({ error: 'Check the title, source link, category and design note.' });
+    if (error.name === 'ValidationError' || error.name === 'StrictModeError') return res.status(400).json({ error: 'Check the source link, discipline and field lengths.' });
     if (error.status && error.status < 500) return res.status(error.status).json({ error: error.status === 413 ? 'This reference is too large.' : 'Check your submitted data.' });
     console.error('API request failed:', error.name);
     res.status(503).json({ error: 'The library is temporarily unavailable. Check your connection and try again.' });

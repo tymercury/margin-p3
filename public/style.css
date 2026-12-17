@@ -75,6 +75,7 @@ nav button.active { background: var(--color-ink); color: var(--color-paper); }
 .source-domain, .card-date { display: block; font-size: 13px; color: var(--color-secondary); overflow-wrap: anywhere; }
 .source-domain { margin-top: var(--space-sm); }
 .card-date { margin-top: 12px; }
+.card-note button { color: var(--color-secondary); text-decoration: underline; text-underline-offset: 3px; padding: 6px 0; }
 .card-note { font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-line; }
 .organisation { margin: 0; font-size: 13px; }
 .organisation div + div { margin-top: 12px; }

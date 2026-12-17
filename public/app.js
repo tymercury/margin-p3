@@ -42,8 +42,16 @@ function render() {
     else fragment.querySelector('.card-date').textContent = `Saved ${dateFormat.format(new Date(item.createdAt))}`;
     const link = fragment.querySelector('.source'); link.textContent = item.title; link.href = item.url;
     fragment.querySelector('.source-domain').textContent = new URL(item.url).hostname.replace(/^www\./, '');
-    fragment.querySelector('.card-note').textContent = item.note;
-    fragment.querySelector('.card-note').title = item.note;
+    const note = fragment.querySelector('.card-note');
+    if (item.note) note.textContent = note.title = item.note;
+    else if (signedIn) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = 'Add a note';
+      add.setAttribute('aria-label', 'Add a note to ' + item.title);
+      add.onclick = () => { openEditor(item); form.elements.note.focus(); };
+      note.append(add);
+    }
     fragment.querySelector('.project-tag').textContent = item.project || 'Unassigned';
     if (!signedIn) {
       fragment.querySelector('.card-actions').remove();
@@ -65,7 +73,7 @@ function render() {
     : (authReady ? 'Read-only examples. Sign in to save your own references.' : 'Read-only examples.');
   $('#empty').hidden = loading || loadError || filtered.length > 0;
   $('#empty h2').textContent = items.length ? 'No matching references' : 'Save your first reference';
-  $('#empty p').textContent = items.length ? 'Try another search, project or discipline.' : 'Add a link and a note about what caught your eye. Only you can see your saved references.';
+  $('#empty p').textContent = items.length ? 'Try another search, project or discipline.' : 'Paste a link and choose a discipline. Add notes whenever you like. Only you can see your saved references.';
   $('#empty-add').hidden = !signedIn || items.length > 0;
   $('#empty-add').className = 'primary';
   $('#filter-summary').textContent = discipline || 'All disciplines';
@@ -137,11 +145,11 @@ function validate(input) {
 for (const name of ['title','url','category','project','note']) form.elements[name].addEventListener('input', event => { if (event.target.hasAttribute('aria-invalid')) validate(event.target); });
 form.onsubmit = async event => {
   event.preventDefault();
-  covers.accept();
   const controls = ['title','url','category','project','note'].map(name => form.elements[name]);
   const valid = controls.map(validate);
   if (valid.includes(false)) { controls[valid.indexOf(false)].focus(); return; }
   const body = Object.fromEntries(new FormData(form));
+  if (!body.title.trim()) body.title = covers.suggestion();
   const existing = editing;
   const preview = covers.value();
   if (preview !== undefined) body.preview = preview;
