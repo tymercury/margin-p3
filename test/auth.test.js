@@ -266,17 +266,11 @@ test('Registration configuration returns only public identifiers and Google open
   assert.equal((await request('references/1234567890abcdef12345678/preview')).status,401);
 });
 
-test('Semantic search scopes candidates to this session and rejects guest AI calls', async t=>{
-  const model={find(filter){
-    assert.deepEqual(filter,{ownerId:'test|alex',deletedAt:null});
-    return {select:()=>({lean:async()=>[{_id:'owned',title:'Flora'}]})};
-  }};
-  const ai={embed:async texts=>texts.map(()=>[1,0])};
-  const {authorize,request}=await fixture(t,true,model,ai);
-  for (const path of ['suggest','references/semantic']) assert.equal((await request(path,'POST',{})).status,401);
+test('Only the signed-in save form offers AI and the old search route is gone',async t=>{
+  const {authorize,request}=await fixture(t,true,null,{suggest(){assert.fail('unexpected model request');}});
+  assert.equal((await request('suggest','POST',{})).status,401);
   await authorize('login','alex');
-  const response=await request('references/semantic','POST',{query:'blue',ownerId:'test|sam'});
-  assert.deepEqual(await response.json(),{ids:['owned']});
+  assert.equal((await request('references/semantic','POST',{query:'folder'})).status,404);
 });
 
 test('Suggestions are opt-in, never send a designer note, and tolerate unavailable AI',async t=>{

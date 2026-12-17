@@ -20,15 +20,17 @@ Paste a source link and choose a discipline. Add a project or a design note now 
 
 After pasting a public link, choose **Suggest with AI**. Margin uses the visible preview first. With no preview it can use public page metadata or a short opening paragraph. [Gemma 4](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) suggests a title, one of six disciplines and an editable visual description. The [prompt and validator](ai.js) restrict the response to those fields. Review the suggestion. The model can mistake a brand application for an editorial poster. If a page withholds its image, paste or drop a cropped screenshot in the form, or choose a file. Select **Use image with AI** for an image-based suggestion. The original link stays attached.
 
-The sample library matches local descriptions, including colours, shapes and typography. Try “orange”, “big letter” and “blue flower”. Keyword search uses the same word variants locally. **Search by meaning** sends the query and uncached reference titles, disciplines and visual descriptions to Cloudflare [BGE-M3](https://developers.cloudflare.com/workers-ai/models/bge-m3/). Express selects only active references for the signed-in owner, then ranks them by cosine similarity with a 0.18 bonus when the query also matches locally. This is an ordering of the library, so even weak matches can appear lower down. Visual details missing from the text cannot be matched reliably. Use Edit and Suggest with AI to add descriptions to older links.
+AI runs only when you request a suggestion in the save or edit form. Cloudflare receives a resized copy of the chosen image or public page details. Your note, project field and account details stay out of the request. You can still save manually when the provider is unavailable. Request limits apply per server instance.
 
-AI requests exclude the note, project field and account details. Choosing AI on a preview sends a resized, re-encoded copy of the displayed image to Cloudflare, including an image you supplied. Avoid sensitive information in queries and titles. Neither action runs automatically. If the provider times out or reaches its limit, manual entry and keyword search remain available. In-memory cache and request limits are per server instance.
+## Keyword search
+
+The [browser filter](public/search.js) checks the title, design note, project and discipline on each card. It ignores case and surrounding spaces. The typed phrase must appear in a single field. It does not inspect images, URLs or AI descriptions. Your query stays in the browser. Sorting and filters still apply.
 
 ### Try the workflow
 
 1. Save the three original study images from [Flora](https://margin-p3-tymercury.vercel.app/studies/flora.webp), [Forma](https://margin-p3-tymercury.vercel.app/studies/forma.webp) and [Type](https://margin-p3-tymercury.vercel.app/studies/type.webp). Use Suggest with AI for each and leave the design note blank.
 2. Review Forma’s discipline. Choose Branding to retain the context of the exhibition identity.
-3. Search for “蓝色花朵封面” (blue flower cover), then click Search by meaning. Compare the first result with keyword search. Try “black serif letters on cream”. Outputs may vary.
+3. Add “orange spiral” to the design note on Forma. Refresh and search for “spiral”. Clear the search to see the full library again.
 
 ## Local setup
 
@@ -64,5 +66,5 @@ The Vercel entry point is api/index.js. Deploy to a separate project, set the fi
 - [Auth0 Express quickstart](https://auth0.com/docs/quickstart/webapp/express) and [SDK examples](https://github.com/auth0/express-openid-connect/blob/master/EXAMPLES.md) informed the login and session flow.
 - [Mongoose validation](https://mongoosejs.com/docs/validation.html) informed the model checks. [Atomic updates](https://mongoosejs.com/docs/tutorials/findoneandupdate.html) informed version checking.
 - [Raindrop.io](https://raindrop.io/) informed the order of the introduction and demo. [Open Graph](https://ogp.me/) describes the public title and cover metadata. [Auth0 Authentication API](https://auth0.com/docs/api/authentication) documents registration.
-- Classmates reported confusion about the initial library, early password warnings, text-only records and manual naming. These observations informed the second iteration. A follow-up test showed that requiring a note and naming untitled pages slowed saving. Users can now add notes later and accept a fallback title on save. An optional suggestion now helps with untitled pages. Search by meaning can rank references without a personal note.
+- Classmates reported confusion about the initial library, early password warnings, text-only records and manual naming. These observations informed the second iteration. A follow-up test showed that requiring a note and naming untitled pages slowed saving. Users can now add notes later and accept a fallback title on save. An optional suggestion now helps with untitled pages. A later test showed that a generated description could miss the very detail the designer wanted to remember. I kept suggestions on save and restored literal keyword search.
 - Codex assisted with research, diagrams, implementation, browser testing, deployment and documentation. The designer defined personal ownership, chose Auth0, directed the login revisions and retained the P2 visual style.

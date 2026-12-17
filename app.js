@@ -1,4 +1,4 @@
-import { cloudflare, semanticRanker } from './ai.js';
+import { cloudflare } from './ai.js';
 import { linkTitle } from './public/link-title.js';
 import { preview, thumbnail } from './preview.js';
 import express from 'express';
@@ -73,7 +73,6 @@ export function createApp({ model = Reference, database = connect, config = auth
   app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.locals.origin = config?.baseURL;
   app.locals.aiEnabled = !!ai;
-  const rank = semanticRanker(ai);
   mountAuth(app, config);
   app.get('/api/health', async (req, res) => { const db = await database(); await db.db.command({ ping: 1 }); res.json({ status: 'connected' }); });
   const budgets = new Map();
@@ -107,19 +106,6 @@ export function createApp({ model = Reference, database = connect, config = auth
     res.status(503).json({error:'AI is unavailable. You can still save manually.'});
   });
   app.use('/api/references', requireOwner, async (req, res, next) => { await database(); next(); });
-  app.post('/api/references/semantic', limit('semantic',12), async(req,res)=>{
-    const query = req.body?.query;
-    if (typeof query !== 'string' || !query.trim() || query.length>300) return res.status(400).json({error:'Enter a search of up to 300 characters.'});
-    if (ai) {
-      const ownerId = res.locals.ownerId;
-      const rows = await model.find({ownerId,deletedAt:null}).select('_id title category aiDescription').lean();
-      try {
-        const ids = rows.length ? await rank(rows,query.trim(),ownerId) : [];
-        return res.json({ids});
-      } catch { /* Leave keyword search available. */ }
-    }
-    res.status(503).json({error:'Semantic search is unavailable. Showing keyword matches.'});
-  });
   app.get('/api/references', async (req, res) => {
     const items = await model.find({ ownerId: res.locals.ownerId, deletedAt: null }).sort({ createdAt: -1, _id: -1 }).lean();
     res.json(items);

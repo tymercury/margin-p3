@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {cloudflare, semanticRanker} from '../ai.js';
+import {cloudflare} from '../ai.js';
+import { matches } from '../public/search.js';
+import { samples } from '../public/samples.js';
 import {extract} from '../preview.js';
 const config={CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32),CLOUDFLARE_AI_TOKEN:'placeholder'};
 test('An optional provider suggests one discipline from a public preview only',async()=>{
@@ -19,37 +21,29 @@ test('An optional provider suggests one discipline from a public preview only',a
   assert.equal(await ai.suggest(input,['Motion']),null);
   assert.equal(await ai.suggest({},['Motion']),null);
 });
-test('Semantic ordering uses normalized vectors, ignores notes and caches per owner',async()=>{
-  const calls=[];
-  const rank=semanticRanker(cloudflare(config,async(url,options)=>{
-    const {text}=JSON.parse(options.body);
-    calls.push(text);
-    assert.ok(!options.body.includes('private'));
-    const data=text.map(s=>/蓝色|petals/.test(s)?[0,1]:[10,2]);
-    return Response.json({success:true,result:{data}});
-  }));
-  const rows=[{_id:'1',title:'Type',note:'private'},{_id:'2',title:'Flora',category:'Editorial',aiDescription:'Blue petals',project:'private'}];
-  assert.deepEqual(await rank(rows,'蓝色花朵','one'),['2','1']);
-  await rank(rows,'蓝色','one');
-  await rank(rows,'蓝色','two');
-  assert.deepEqual(calls.map(c=>c.length),[3,1,3]);
-});
-test('Unavailable inference and malformed vectors fail closed',async()=>{
+test('Unavailable inference returns a safe error',async()=>{
   const down=cloudflare(config,async()=>new Response('private details',{status:429}));
   await assert.rejects(down.suggest({title:'Blue'},['Editorial']),/AI unavailable/);
-  const bad=cloudflare(config,async()=>Response.json({success:true,result:{data:[[0,0]]}}));
-  await assert.rejects(bad.embed(['Blue']),/Empty vector/);
 });
 
-test('Sample search understands multiple visual details, variants and Chinese',async()=>{
-  const {matches}=await import('../public/search.js');
-  const {samples}=await import('../public/samples.js');
-  for (const [query,title] of Object.entries({'blue flower':'Flora','orange':'Forma','big letter':'Serif','large letters':'Serif','大字母':'Serif','橙色海报':'Forma','蓝色花朵':'Flora','green boat':null})) {
-    assert.deepEqual(samples.filter(row=>matches([row.title,row.note,row.project,row.category,row.aiDescription].join(' '),query)).map(row=>row.title),title?[title]:[]);
-  }
+test('Keyword search is case insensitive across the four card fields',()=>{
+  const row={title:'Mosby’s Files',note:'Colourful folders',project:'Exhibition',category:'Editorial'};
+  for (const q of ['mosby',' FoLDer ', 'exhib','EDITORIAL','', '   ']) assert.ok(matches(row,q),q);
+  assert.equal(matches({title:'Study'},'folder'),false);
 });
-test('A visual match can break a semantic tie',async()=>{
-  const rank=semanticRanker({embed: async list=>list.map(()=>[1,0])});
-  const rows=[{_id:1,title:'Blue'},{_id:2,title:'Oversized serif letters'}];
-  assert.deepEqual(await rank(rows,'big letter','owner'),['2','1']);
+test('A detail becomes searchable when the designer names it',()=>{
+  const item={title:'Infographic',aiDescription:'Colourful folders',url:'https://example.org/folder'};
+  assert.equal(matches(item,'folder'),false);
+  assert.equal(matches({...item,note:'Colourful folder tabs'},'folder'),true);
+  assert.equal(matches({...item,note:'彩色文件夹'},'文件夹'),true);
+});
+test('Exact phrases stay in one field without synonyms or relevance ranking',()=>{
+  assert.equal(matches({title:'Big',note:'letter'},'big letter'),false);
+  assert.equal(matches({title:'Large type'},'big letter'),false);
+  assert.equal(matches({note:'Red folder'},'folder red'),false);
+});
+test('The public library matches the actual wording of sample notes',()=>{
+  for (const [q,name] of [['orange','Forma'],['big letter','Serif'],['blue flower','Flora']])
+    assert.deepEqual(samples.filter(item=>matches(item,q)).map(item=>item.title),[name]);
+  assert.equal(samples.some(item=>matches(item,'folder')),false);
 });
